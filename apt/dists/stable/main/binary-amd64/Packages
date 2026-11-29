@@ -3,17 +3,17 @@ Priority: optional
 Section: utils
 Maintainer: PolicyFS <hieutdo2@gmail.com>
 Architecture: amd64
-Version: 1.0.11
+Version: 1.0.12
 Replaces: pfs
 Provides: pfs
 Suggests: fuse3
 Conflicts: pfs
-Filename: pool/main/p/policyfs/policyfs_amd64.deb
-Size: 9646074
-MD5sum: ca599de979cc09d6bfb0526e7838d140
-SHA1: 656d6376bc422174ac14eb0b53f31d4570f92460
-SHA256: b8e74665fbb5562655cf72e763150f31c74c1776a26fc0fbfaa72e9644aa77a5
-SHA512: ae3471e4e3205d96b643e5b2c147834d280cfc0a0b11dc54940fd3181e33c56e43c26d11147252f2aca51ae0e9093bb3a70f3a93cdab70a5c2b240b17bc02c0b
+Filename: pool/main/p/policyfs/policyfs_1.0.12_amd64.deb
+Size: 9594002
+MD5sum: f8177e32b3b5e7cda2311dd3f9105108
+SHA1: 38485c394f7085324490cedacf080a03efc8dfd3
+SHA256: f72b709bea04e65517d529f98450bf0c6ba9c943f0093f53d7054d70d2e61f33
+SHA512: a7f6084fcbbb1bacb367bf6d13bf90fd3506f1fb5981293383df25b3700f126870438de1bd405d887baf7d7ab92c8b88267d8594e86283c075eebbdf71367de9
 Description: Linux FUSE storage daemon with routing rules and indexing
  PolicyFS unifies multiple storage paths under one mountpoint with explicit
  read/write routing rules, an optional SQLite metadata index, and built-in

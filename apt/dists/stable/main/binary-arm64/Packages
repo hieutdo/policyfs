@@ -1,0 +1,21 @@
+Package: policyfs
+Priority: optional
+Section: utils
+Maintainer: PolicyFS <hieutdo2@gmail.com>
+Architecture: arm64
+Version: 1.0.12
+Replaces: pfs
+Provides: pfs
+Suggests: fuse3
+Conflicts: pfs
+Filename: pool/main/p/policyfs/policyfs_1.0.12_arm64.deb
+Size: 8877572
+MD5sum: 6651721f4b10f211e69a895c3c901097
+SHA1: a11159acbafd8ea192a20add8a466ebe13ff8ed8
+SHA256: 2bc684d3f0e368c44069b0cdcbc9edace3dd3bc3564e48e5dd40fee8ef8f3f38
+SHA512: 52867d965f0bd0adf56c870221867052edba59b7628be71b4efcea7b0ef7a9890ed18c64e8debd95e39ce8d98257ddd69be3aaefbcb70919a7565ff6be963d14
+Description: Linux FUSE storage daemon with routing rules and indexing
+ PolicyFS unifies multiple storage paths under one mountpoint with explicit
+ read/write routing rules, an optional SQLite metadata index, and built-in
+ maintenance jobs.
+
