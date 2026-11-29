@@ -23,9 +23,14 @@ if [[ "${version}" == v[0-9]* ]]; then
   version="${version#v}"
 fi
 
-arch="${ARCH:-x86_64}"
-if [[ "${arch}" != "x86_64" ]]; then
-  echo "pfs: error: ARCH must be x86_64" >&2
+native_arch="$(rpm --eval '%{_arch}')"
+arch="${ARCH:-${native_arch}}"
+if [[ "${arch}" != "x86_64" && "${arch}" != "aarch64" ]]; then
+  echo "pfs: error: ARCH must be x86_64 or aarch64" >&2
+  exit 1
+fi
+if [[ "${arch}" != "${native_arch}" ]]; then
+  echo "pfs: error: ARCH ${arch} does not match RPM build architecture ${native_arch}" >&2
   exit 1
 fi
 
@@ -72,11 +77,12 @@ cp "${root_dir}/packaging/rpm/policyfs.spec" "${topdir}/SPECS/policyfs.spec"
 
 rpmbuild \
   --define "_topdir ${topdir}" \
+  --define "_rpmformat 4" \
   --define "pfs_version ${version}" \
   --define "pfs_release ${release}" \
   -ba "${topdir}/SPECS/policyfs.spec" >/dev/null
 
-rpm_path="$(find "${topdir}/RPMS" -type f -name '*.rpm' | head -n 1)"
+rpm_path="$(find "${topdir}/RPMS/${arch}" -type f -name "policyfs-*.${arch}.rpm" | head -n 1)"
 if [[ -z "${rpm_path}" || ! -f "${rpm_path}" ]]; then
   echo "pfs: error: rpm not found after rpmbuild" >&2
   exit 1
@@ -87,11 +93,11 @@ cp "${rpm_path}" "${out_dir}/${rpm_base}"
 cp "${rpm_path}" "${out_dir}/policyfs_${arch}.rpm"
 
 if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum "${out_dir}/${rpm_base}" >"${out_dir}/${rpm_base}.sha256"
-  sha256sum "${out_dir}/policyfs_${arch}.rpm" >"${out_dir}/policyfs_${arch}.rpm.sha256"
+  (cd "${out_dir}" && sha256sum "${rpm_base}" >"${rpm_base}.sha256")
+  (cd "${out_dir}" && sha256sum "policyfs_${arch}.rpm" >"policyfs_${arch}.rpm.sha256")
 elif command -v shasum >/dev/null 2>&1; then
-  shasum -a 256 "${out_dir}/${rpm_base}" >"${out_dir}/${rpm_base}.sha256"
-  shasum -a 256 "${out_dir}/policyfs_${arch}.rpm" >"${out_dir}/policyfs_${arch}.rpm.sha256"
+  (cd "${out_dir}" && shasum -a 256 "${rpm_base}" >"${rpm_base}.sha256")
+  (cd "${out_dir}" && shasum -a 256 "policyfs_${arch}.rpm" >"policyfs_${arch}.rpm.sha256")
 else
   echo "pfs: hint: sha256sum not found; skip checksum" >&2
 fi

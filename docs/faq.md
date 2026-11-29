@@ -44,7 +44,7 @@ Use your normal backup strategy (snapshots, replication, offsite backups) for da
 
 - Linux only
 - systemd is required for the supported/recommended setup
-- Packaging is currently provided for Debian/Ubuntu and Fedora/EL9 (linux/amd64)
+- Packages are available for Debian/Ubuntu and Fedora/EL9 on x86-64 and ARM64.
 
 ## Does PolicyFS work on Unraid or TrueNAS?
 

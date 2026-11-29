@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build a Debian package for PolicyFS (Debian/Ubuntu amd64).
+# Build a Debian package for PolicyFS (Debian/Ubuntu amd64 or arm64).
 # Usage: scripts/package_deb.sh
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,8 +30,8 @@ if [[ ! "${version}" =~ ^[0-9] ]]; then
 fi
 
 arch="${ARCH:-amd64}"
-if [[ "${arch}" != "amd64" ]]; then
-  echo "pfs: error: ARCH must be amd64" >&2
+if [[ "${arch}" != "amd64" && "${arch}" != "arm64" ]]; then
+  echo "pfs: error: ARCH must be amd64 or arm64" >&2
   exit 1
 fi
 pkg_dir="${build_dir}/pfs"
@@ -73,9 +73,9 @@ pkg_name="policyfs_${version}_${arch}.deb"
 dpkg-deb --build --root-owner-group "${pkg_dir}" "${out_dir}/${pkg_name}" >/dev/null
 
 if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum "${out_dir}/${pkg_name}" >"${out_dir}/${pkg_name}.sha256"
+  (cd "${out_dir}" && sha256sum "${pkg_name}" >"${pkg_name}.sha256")
 elif command -v shasum >/dev/null 2>&1; then
-  shasum -a 256 "${out_dir}/${pkg_name}" >"${out_dir}/${pkg_name}.sha256"
+  (cd "${out_dir}" && shasum -a 256 "${pkg_name}" >"${pkg_name}.sha256")
 else
   echo "pfs: hint: sha256sum not found; skip checksum" >&2
 fi

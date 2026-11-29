@@ -7,175 +7,140 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Git tag to build (e.g. v1.0.1)'
-        required: true
+        description: 'Release tag to publish. Leave blank to test the selected branch.'
+        required: false
         type: string
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name || 'v0.0.0') }}
 
 jobs:
-  build-linux-amd64:
-    runs-on: ubuntu-latest
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            goarch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container:
       image: rockylinux:9
     steps:
       - name: install deps
         run: |
-          dnf -y install \
-            git \
-            ca-certificates \
-            gcc \
-            make \
-            sqlite-devel \
-            tar \
-            gzip \
-            curl-minimal
+          dnf -y install git ca-certificates gcc make sqlite-devel tar gzip curl-minimal
 
       - name: checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ env.RELEASE_TAG }}
-          fetch-depth: 1
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
       - name: mark workspace safe for git
-        run: |
-          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+        run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
 
       - name: setup go
+        env:
+          GOARCH: ${{ matrix.goarch }}
         run: |
           GO_VER="$(awk '/^go / {print $2; exit}' go.mod)"
-          curl -fsSL "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" -o /tmp/go.tgz
-          rm -rf /usr/local/go
+          curl -fsSL "https://go.dev/dl/go${GO_VER}.linux-${GOARCH}.tar.gz" -o /tmp/go.tgz
           tar -C /usr/local -xzf /tmp/go.tgz
           rm -f /tmp/go.tgz
-          ln -sf /usr/local/go/bin/go /usr/bin/go
-          ln -sf /usr/local/go/bin/gofmt /usr/bin/gofmt
+          # Keep the container's system PATH available to later runner steps.
+          ln -sf /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/bin/
           go version
 
       - name: unit tests
         run: go test ./...
 
-      - name: build linux/amd64
+      - name: build linux package binary
         run: |
           mkdir -p bin
           COMMIT_SHORT="$(git rev-parse --short HEAD)"
-          VERSION="${RELEASE_TAG}"
-          LDFLAGS="-X github.com/hieutdo/policyfs/internal/cli.Version=${VERSION} -X github.com/hieutdo/policyfs/internal/cli.Commit=${COMMIT_SHORT} -X github.com/hieutdo/policyfs/internal/cli.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          LDFLAGS="-X github.com/hieutdo/policyfs/internal/cli.Version=${RELEASE_TAG} -X github.com/hieutdo/policyfs/internal/cli.Commit=${COMMIT_SHORT} -X github.com/hieutdo/policyfs/internal/cli.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o bin/pfs ./cmd/pfs
 
-      - name: upload bin artifact
+      - name: upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: bin
-          path: bin/
+          name: rpm-bin-${{ matrix.arch }}
+          path: bin/pfs
+          if-no-files-found: error
 
-  package-rpm-fedora:
-    runs-on: ubuntu-latest
+  package-rpm:
+    needs: build-linux
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
+        distro: [fedora, el9]
+        include:
+          - arch: x86_64
+            goarch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+          - distro: fedora
+            image: fedora:44
+            repo: fedora
+          - distro: el9
+            image: rockylinux:9
+            repo: el/9
+    runs-on: ${{ matrix.runner }}
     container:
-      image: fedora:41
-    needs:
-      - build-linux-amd64
+      image: ${{ matrix.image }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      GOARCH: ${{ matrix.goarch }}
     steps:
-      - name: install base deps
-        run: |
-          dnf -y install \
-            git \
-            ca-certificates
+      - name: install deps
+        run: dnf -y install git ca-certificates rpm-build redhat-rpm-config tar gzip findutils
 
       - name: checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
-      - name: download bin artifact
+      - name: download binary
         uses: actions/download-artifact@v4
         with:
-          name: bin
+          name: rpm-bin-${{ matrix.arch }}
           path: bin
 
-      - name: ensure binary executable
-        run: |
-          chmod +x bin/pfs
-
-      - name: install deps
-        run: |
-          dnf -y install \
-            rpm-build \
-            redhat-rpm-config \
-            tar \
-            gzip \
-            findutils
-
-      - name: package rpm (fedora)
+      - name: package rpm
         env:
           VERSION: ${{ env.RELEASE_TAG }}
-          ARCH: x86_64
-        run: |
-          bash scripts/package_rpm.sh
-
-      - name: upload rpm artifact (fedora)
-        uses: actions/upload-artifact@v4
-        with:
-          name: rpm-fedora
-          path: dist/rpm/
-
-  package-rpm-el9:
-    runs-on: ubuntu-latest
-    container:
-      image: rockylinux:9
-    needs:
-      - build-linux-amd64
-    steps:
-      - name: install base deps
-        run: |
-          dnf -y install \
-            git \
-            ca-certificates
-
-      - name: checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-
-      - name: download bin artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: bin
-          path: bin
-
-      - name: ensure binary executable
         run: |
           chmod +x bin/pfs
-
-      - name: install deps
-        run: |
-          dnf -y install \
-            rpm-build \
-            redhat-rpm-config \
-            tar \
-            gzip \
-            findutils
-
-      - name: package rpm (el9)
-        env:
-          VERSION: ${{ env.RELEASE_TAG }}
-          ARCH: x86_64
-        run: |
           bash scripts/package_rpm.sh
+          cd dist/rpm
+          test "$(rpm -qp --qf '%{ARCH}' "policyfs_${ARCH}.rpm")" = "${ARCH}"
+          sha256sum --check -- *.sha256
 
-      - name: upload rpm artifact (el9)
+      - name: smoke test local package
+        run: |
+          dnf -y install "./dist/rpm/policyfs_${ARCH}.rpm"
+          /usr/bin/pfs version | grep -F "linux/${GOARCH}"
+
+      - name: upload rpm artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rpm-el9
+          name: rpm-pkg-${{ matrix.distro }}-${{ matrix.arch }}
           path: dist/rpm/
+          if-no-files-found: error
 
   rpm-secret-precheck:
+    if: ${{ github.event_name == 'push' || inputs.tag != '' }}
     runs-on: ubuntu-latest
     outputs:
       has_secret: ${{ steps.precheck.outputs.has_secret }}
@@ -198,32 +163,21 @@ jobs:
 
   build-rpm-repo:
     if: ${{ needs.rpm-secret-precheck.outputs.has_secret == 'true' }}
-    runs-on: ubuntu-latest
-    container:
-      image: fedora:41
     needs:
-      - package-rpm-fedora
-      - package-rpm-el9
+      - package-rpm
       - rpm-secret-precheck
+    runs-on: ubuntu-24.04
+    container:
+      image: rockylinux:9
     steps:
-      - name: download rpm artifact (fedora)
+      - name: download rpm artifacts
         uses: actions/download-artifact@v4
         with:
-          name: rpm-fedora
-          path: dist/rpm-fedora
-
-      - name: download rpm artifact (el9)
-        uses: actions/download-artifact@v4
-        with:
-          name: rpm-el9
-          path: dist/rpm-el9
+          pattern: rpm-pkg-*
+          path: dist
 
       - name: install deps
-        run: |
-          dnf -y install \
-            createrepo_c \
-            gnupg2 \
-            rpm-sign
+        run: dnf -y install createrepo_c gnupg2 rpm-sign
 
       - name: import rpm repo signing key
         env:
@@ -243,7 +197,7 @@ jobs:
           chmod 700 ~/.gnupg
           echo "${key}" | gpg --batch --import
 
-      - name: sign rpms and build repo
+      - name: sign packages and index each repository
         run: |
           key_fpr="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}')"
           if [[ -z "${key_fpr}" ]]; then
@@ -258,41 +212,58 @@ jobs:
           %__gpg /usr/bin/gpg
           EOF
 
-          rm -rf public
-          mkdir -p \
-            public/fedora/x86_64 \
-            public/el/9/x86_64
-
-          cp -a dist/rpm-fedora/policyfs-*.x86_64.rpm public/fedora/x86_64/
-          cp -a dist/rpm-el9/policyfs-*.x86_64.rpm public/el/9/x86_64/
-
-          find public -type f -name '*.rpm' -print0 | xargs -0 -I{} rpmsign --addsign {}
-
-          repo_suffix="${RELEASE_TAG}.${GITHUB_RUN_ID}"
-          for rpm_path in public/fedora/x86_64/policyfs-*.rpm; do
-            mv "${rpm_path}" "${rpm_path%.rpm}.${repo_suffix}.rpm"
-          done
-          for rpm_path in public/el/9/x86_64/policyfs-*.rpm; do
-            mv "${rpm_path}" "${rpm_path%.rpm}.${repo_suffix}.rpm"
-          done
-
+          mkdir -p public
           gpg --batch --yes --armor --output public/policyfs.gpg --export "${key_fpr}"
-
-          createrepo_c --unique-md-filenames public/fedora/x86_64
-          createrepo_c --unique-md-filenames public/el/9/x86_64
+          for arch in x86_64 aarch64; do
+            for distro in fedora el9; do
+              repo="${distro}"
+              if [[ "${distro}" == el9 ]]; then
+                repo=el/9
+              fi
+              repo_dir="public/${repo}/${arch}"
+              mkdir -p "${repo_dir}"
+              for rpm_path in dist/rpm-pkg-"${distro}"-"${arch}"/policyfs-*."${arch}".rpm; do
+                filename="$(basename "${rpm_path}" .rpm)"
+                staged="${repo_dir}/${filename}.${RELEASE_TAG}.${GITHUB_RUN_ID}.rpm"
+                cp "${rpm_path}" "${staged}"
+                rpmsign --addsign "${staged}"
+              done
+              createrepo_c --unique-md-filenames "${repo_dir}"
+            done
+          done
 
       - name: upload public artifact
         uses: actions/upload-artifact@v4
         with:
           name: rpm-public
           path: public/
+          if-no-files-found: error
 
-  smoke-test-fedora:
-    runs-on: ubuntu-latest
+  smoke-test-rpm-repo:
+    needs: build-rpm-repo
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
+        distro: [fedora, el9]
+        include:
+          - arch: x86_64
+            goarch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+          - distro: fedora
+            image: fedora:44
+            repo: fedora
+          - distro: el9
+            image: rockylinux:9
+            repo: el/9
+    runs-on: ${{ matrix.runner }}
     container:
-      image: fedora:41
-    needs:
-      - build-rpm-repo
+      image: ${{ matrix.image }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      GOARCH: ${{ matrix.goarch }}
     steps:
       - name: download public artifact
         uses: actions/download-artifact@v4
@@ -300,60 +271,33 @@ jobs:
           name: rpm-public
           path: public
 
-      - name: install policyfs via dnf (fedora)
+      - name: install from signed repository
+        env:
+          REPO: ${{ matrix.repo }}
         run: |
-          rpm --import "public/policyfs.gpg"
-
+          key="$PWD/public/policyfs.gpg"
+          base="file://$PWD/public/${REPO}/${ARCH}"
+          rpm --import "${key}"
           cat > /etc/yum.repos.d/policyfs.repo <<EOF
           [policyfs]
           name=policyfs
-          baseurl=file://$PWD/public/fedora/x86_64
+          baseurl=${base}
           enabled=1
           gpgcheck=1
           repo_gpgcheck=0
-          gpgkey=file://$PWD/public/policyfs.gpg
+          gpgkey=file://${key}
+          metadata_expire=0
           EOF
 
-          dnf -y clean all
-          dnf -y install policyfs
-          /usr/bin/pfs version
-
-  smoke-test-el9:
-    runs-on: ubuntu-latest
-    container:
-      image: rockylinux:9
-    needs:
-      - build-rpm-repo
-    steps:
-      - name: download public artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: rpm-public
-          path: public
-
-      - name: install policyfs via dnf (el9)
-        run: |
-          rpm --import "public/policyfs.gpg"
-
-          cat > /etc/yum.repos.d/policyfs.repo <<EOF
-          [policyfs]
-          name=policyfs
-          baseurl=file://$PWD/public/el/9/x86_64
-          enabled=1
-          gpgcheck=1
-          repo_gpgcheck=0
-          gpgkey=file://$PWD/public/policyfs.gpg
-          EOF
-
-          dnf -y clean all
-          dnf -y install policyfs
-          /usr/bin/pfs version
+          dnf -y install "policyfs-${RELEASE_TAG#v}"
+          /usr/bin/pfs version | grep -F "linux/${GOARCH}"
 
   deploy-rpm-repo:
     runs-on: ubuntu-latest
     needs:
-      - smoke-test-fedora
-      - smoke-test-el9
+      - smoke-test-rpm-repo
+    permissions:
+      contents: write
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -376,188 +320,98 @@ jobs:
           keep_files: true
           force_orphan: false
 
-  smoke-test-pages-fedora:
-    runs-on: ubuntu-latest
+  smoke-test-pages-rpm:
+    needs: deploy-rpm-repo
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
+        distro: [fedora, el9]
+        include:
+          - arch: x86_64
+            goarch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+          - distro: fedora
+            image: fedora:44
+            repo: fedora
+          - distro: el9
+            image: rockylinux:9
+            repo: el/9
+    runs-on: ${{ matrix.runner }}
     container:
-      image: fedora:41
-    needs:
-      - deploy-rpm-repo
+      image: ${{ matrix.image }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      GOARCH: ${{ matrix.goarch }}
     steps:
-      - name: wait for rpm repo (pages)
-        shell: bash
+      - name: install from Pages repository
+        env:
+          REPO: ${{ matrix.repo }}
         run: |
-          set -euo pipefail
-          dnf -y install ca-certificates curl
-
-          base="https://repo.policyfs.org/rpm"
-          repomd="${base}/fedora/x86_64/repodata/repomd.xml"
-
-          for _i in $(seq 1 60); do
-            if curl -fsS "${repomd}" >/dev/null; then
-              exit 0
-            fi
-            sleep 2
-          done
-
-          echo "pfs: error: rpm repo not reachable: ${repomd}" >&2
-          exit 1
-
-      - name: install policyfs via dnf (pages/fedora)
-        shell: bash
-        run: |
-          set -euo pipefail
-          dnf -y install ca-certificates curl
-
-          base="https://repo.policyfs.org/rpm"
-          curl -fsSL "${base}/policyfs.gpg" -o /tmp/policyfs.gpg
-          rpm --import /tmp/policyfs.gpg
-
+          dnf -y install ca-certificates curl-minimal
+          key=/tmp/policyfs.gpg
+          base="https://repo.policyfs.org/rpm/${REPO}/${ARCH}"
+          curl --retry 12 --retry-all-errors --retry-delay 5 -fsSL \
+            https://repo.policyfs.org/rpm/policyfs.gpg -o "${key}"
+          rpm --import "${key}"
           cat > /etc/yum.repos.d/policyfs.repo <<EOF
           [policyfs]
           name=policyfs
-          baseurl=${base}/fedora/x86_64
+          baseurl=${base}
           enabled=1
-          metadata_expire=0
           gpgcheck=1
           repo_gpgcheck=0
-          gpgkey=${base}/policyfs.gpg
+          gpgkey=file://${key}
+          metadata_expire=0
           EOF
 
-          dnf -y clean all
-          ok=0
-          set +e
           for _i in $(seq 1 30); do
-            dnf -y --refresh install policyfs
-            rc=$?
-            if [[ ${rc} -eq 0 ]]; then
-              ok=1
-              break
-            fi
-            dnf -y clean packages >/dev/null 2>&1 || true
-            rm -rf /var/cache/dnf/* >/dev/null 2>&1 || true
-            sleep 10
-          done
-          set -e
-          if [[ ${ok} -ne 1 ]]; then
-            echo "pfs: error: failed to install policyfs from pages repo" >&2
-            exit 1
-          fi
-          rpm -q policyfs
-          /usr/bin/pfs version
-
-  smoke-test-pages-el9:
-    runs-on: ubuntu-latest
-    container:
-      image: rockylinux:9
-    needs:
-      - deploy-rpm-repo
-    steps:
-      - name: wait for rpm repo (pages)
-        shell: bash
-        run: |
-          set -euo pipefail
-          dnf -y install ca-certificates curl-minimal
-
-          base="https://repo.policyfs.org/rpm"
-          repomd="${base}/el/9/x86_64/repodata/repomd.xml"
-
-          for _i in $(seq 1 60); do
-            if curl -fsS "${repomd}" >/dev/null; then
+            if dnf -y --refresh install "policyfs-${RELEASE_TAG#v}"; then
+              /usr/bin/pfs version | grep -F "linux/${GOARCH}"
               exit 0
             fi
-            sleep 2
-          done
-
-          echo "pfs: error: rpm repo not reachable: ${repomd}" >&2
-          exit 1
-
-      - name: install policyfs via dnf (pages/el9)
-        shell: bash
-        run: |
-          set -euo pipefail
-          dnf -y install ca-certificates curl-minimal
-
-          base="https://repo.policyfs.org/rpm"
-          curl -fsSL "${base}/policyfs.gpg" -o /tmp/policyfs.gpg
-          rpm --import /tmp/policyfs.gpg
-
-          cat > /etc/yum.repos.d/policyfs.repo <<EOF
-          [policyfs]
-          name=policyfs
-          baseurl=${base}/el/9/x86_64
-          enabled=1
-          metadata_expire=0
-          gpgcheck=1
-          repo_gpgcheck=0
-          gpgkey=${base}/policyfs.gpg
-          EOF
-
-          dnf -y clean all
-          ok=0
-          set +e
-          for _i in $(seq 1 30); do
-            dnf -y --refresh install policyfs
-            rc=$?
-            if [[ ${rc} -eq 0 ]]; then
-              ok=1
-              break
-            fi
-            dnf -y clean packages >/dev/null 2>&1 || true
-            rm -rf /var/cache/dnf/* >/dev/null 2>&1 || true
+            dnf -y clean packages || true
             sleep 10
           done
-          set -e
-          if [[ ${ok} -ne 1 ]]; then
-            echo "pfs: error: failed to install policyfs from pages repo" >&2
-            exit 1
-          fi
-          rpm -q policyfs
-          /usr/bin/pfs version
+
+          echo "pfs: error: failed to install policyfs ${RELEASE_TAG} from pages repo" >&2
+          exit 1
 
   release-assets:
+    if: ${{ github.event_name == 'push' || inputs.tag != '' }}
+    needs: package-rpm
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
-    needs:
-      - package-rpm-fedora
-      - package-rpm-el9
     steps:
-      - name: download rpm artifact (fedora)
+      - name: download rpm artifacts
         uses: actions/download-artifact@v4
         with:
-          name: rpm-fedora
-          path: dist/rpm-fedora
+          pattern: rpm-pkg-*
+          path: dist
 
-      - name: download rpm artifact (el9)
-        uses: actions/download-artifact@v4
-        with:
-          name: rpm-el9
-          path: dist/rpm-el9
-
-      - name: rename latest-friendly rpm assets
-        shell: bash
+      - name: name and verify release assets
         run: |
-          set -euo pipefail
-
-          if [[ -f dist/rpm-fedora/policyfs_x86_64.rpm ]]; then
-            mv dist/rpm-fedora/policyfs_x86_64.rpm dist/rpm-fedora/policyfs_fedora_x86_64.rpm
-          fi
-          if [[ -f dist/rpm-fedora/policyfs_x86_64.rpm.sha256 ]]; then
-            mv dist/rpm-fedora/policyfs_x86_64.rpm.sha256 dist/rpm-fedora/policyfs_fedora_x86_64.rpm.sha256
-          fi
-
-          if [[ -f dist/rpm-el9/policyfs_x86_64.rpm ]]; then
-            mv dist/rpm-el9/policyfs_x86_64.rpm dist/rpm-el9/policyfs_el9_x86_64.rpm
-          fi
-          if [[ -f dist/rpm-el9/policyfs_x86_64.rpm.sha256 ]]; then
-            mv dist/rpm-el9/policyfs_x86_64.rpm.sha256 dist/rpm-el9/policyfs_el9_x86_64.rpm.sha256
-          fi
+          for arch in x86_64 aarch64; do
+            for distro in fedora el9; do
+              (
+                cd "dist/rpm-pkg-${distro}-${arch}"
+                alias="policyfs_${distro}_${arch}.rpm"
+                mv "policyfs_${arch}.rpm" "${alias}"
+                rm "policyfs_${arch}.rpm.sha256"
+                sha256sum "${alias}" > "${alias}.sha256"
+                sha256sum --check -- *.sha256
+              )
+            done
+          done
 
       - name: release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           files: |
-            dist/rpm-fedora/*.rpm
-            dist/rpm-fedora/*.sha256
-            dist/rpm-el9/*.rpm
-            dist/rpm-el9/*.sha256
+            dist/rpm-pkg-*/*.rpm
+            dist/rpm-pkg-*/*.sha256
           generate_release_notes: false

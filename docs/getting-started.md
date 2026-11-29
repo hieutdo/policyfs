@@ -23,7 +23,7 @@ Install from the APT repo:
 sudo curl -fsSL -o /usr/share/keyrings/policyfs-archive-keyring.gpg \
   "https://repo.policyfs.org/apt/policyfs.gpg"
 
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/policyfs-archive-keyring.gpg] https://repo.policyfs.org/apt stable main" \
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/policyfs-archive-keyring.gpg] https://repo.policyfs.org/apt stable main" \
   | sudo tee /etc/apt/sources.list.d/policyfs.list >/dev/null
 
 sudo apt-get update
@@ -33,8 +33,9 @@ sudo apt-get install -y policyfs
 Or download the `.deb` from GitHub Releases and install it:
 
 ```bash
-curl -L -o "policyfs_amd64.deb" "https://github.com/hieutdo/policyfs/releases/latest/download/policyfs_amd64.deb"
-sudo dpkg -i "./policyfs_amd64.deb"
+package="policyfs_$(dpkg --print-architecture).deb"
+curl -fL -o "$package" "https://github.com/hieutdo/policyfs/releases/latest/download/$package"
+sudo dpkg -i "./$package"
 ```
 
 ### RedHat/Fedora (DNF/YUM)
@@ -54,7 +55,7 @@ sudo curl -fsSL -o /etc/pki/rpm-gpg/RPM-GPG-KEY-policyfs \
 cat <<'EOF' | sudo tee /etc/yum.repos.d/policyfs.repo >/dev/null
 [policyfs]
 name=PolicyFS
-baseurl=https://repo.policyfs.org/rpm/fedora/x86_64
+baseurl=https://repo.policyfs.org/rpm/fedora/$basearch
 enabled=1
 gpgcheck=1
 repo_gpgcheck=0
@@ -68,7 +69,7 @@ sudo dnf install -y policyfs
 EL9 (Rocky/Alma/CentOS Stream 9) uses:
 
 ```text
-baseurl=https://repo.policyfs.org/rpm/el/9/x86_64
+baseurl=https://repo.policyfs.org/rpm/el/9/$basearch
 ```
 
 ### Build from source

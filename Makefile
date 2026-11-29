@@ -1,4 +1,4 @@
-.PHONY: dev dev-build dev-down dev-shell dev-ports build build-local build-linux-amd64 package-deb test test-unit test-integration coverage fmt fmt-staged lint lint-staged hooks clean docs docs-serve
+.PHONY: dev dev-build dev-down dev-shell dev-ports build build-local build-linux build-linux-amd64 package-deb test test-unit test-integration coverage fmt fmt-staged lint lint-staged hooks clean docs docs-serve
 
 # Mount the shared Git metadata at its host path so Git works inside linked worktrees.
 GIT_COMMON_DIR ?= $(shell cd "$$(git rev-parse --git-common-dir)" && pwd -P)
@@ -76,14 +76,17 @@ build-local:
 	go build -ldflags "$(LDFLAGS)" -o bin/pfs ./cmd/pfs
 
 build-linux-amd64:
-	LDFLAGS="$(LDFLAGS)" \
-	DOCKER_DEFAULT_PLATFORM=linux/amd64 \
-	$(DCD) run --rm --no-deps -e LDFLAGS \
-		dev bash -lc 'GOOS=linux GOARCH=amd64 CGO_ENABLED=1 /usr/local/go/bin/go build -ldflags "$${LDFLAGS}" -o bin/pfs ./cmd/pfs'
+	$(MAKE) build-linux ARCH=amd64
 
-package-deb: build-linux-amd64
+build-linux:
+	LDFLAGS="$(LDFLAGS)" GOARCH="$(ARCH)" \
+	DOCKER_DEFAULT_PLATFORM=linux/$(ARCH) \
+	$(DCD) run --rm --no-deps -e LDFLAGS -e GOARCH \
+		dev bash -lc 'GOOS=linux CGO_ENABLED=1 /usr/local/go/bin/go build -ldflags "$${LDFLAGS}" -o bin/pfs ./cmd/pfs'
+
+package-deb: build-linux
 	VERSION="$(VERSION)" ARCH="$(ARCH)" \
-	DOCKER_DEFAULT_PLATFORM=linux/amd64 \
+	DOCKER_DEFAULT_PLATFORM=linux/$(ARCH) \
 	$(DCD) run --rm --no-deps -e VERSION -e ARCH \
 		dev bash /workspace/scripts/package_deb.sh
 

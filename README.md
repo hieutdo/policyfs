@@ -15,7 +15,7 @@ PolicyFS is a Linux FUSE storage daemon that unifies multiple storage paths unde
 
 ## Status
 
-- Supported packaging today: Debian/Ubuntu + Fedora/EL9 (linux/amd64).
+- Packages for Debian/Ubuntu and Fedora/EL9 on x86-64 and ARM64.
 
 ## Docs
 

@@ -11,7 +11,7 @@ License:        Apache-2.0
 URL:            https://github.com/hieutdo/policyfs
 Source0:        %{name}-%{version}.tar.gz
 
-ExclusiveArch:  x86_64
+ExclusiveArch:  x86_64 aarch64
 
 Provides:       pfs
 Obsoletes:      pfs
