@@ -8,7 +8,7 @@
       name="description"
       content="PolicyFS unifies multiple storage paths under one mountpoint with explicit routing rules and an optional index to reduce unnecessary HDD wakeups for metadata-heavy scans."
     />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="homepage.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <!-- Prevent flash of wrong theme: read preference before first paint -->
     <script>
@@ -22,53 +22,53 @@
       })()
     </script>
   </head>
-  <body>
+  <body class="home">
+    <a class="home-skip" href="#main">Skip to content</a>
     <!-- ─── NAV ─────────────────────────────────────────────────────────────── -->
 
-    <nav class="nav">
+    <nav class="nav" aria-label="Main navigation">
       <div class="nav-inner">
         <a href="/" class="nav-brand">
           <svg width="80" height="27" viewBox="2 6 90 30" xmlns="http://www.w3.org/2000/svg" aria-label="PolicyFS">
-            <circle cx="5" cy="9" r="3" fill="#48bb78" />
-            <circle cx="5" cy="17" r="3" fill="#48bb78" />
-            <circle cx="5" cy="25" r="2.8" fill="#94a3b8" />
-            <circle cx="5" cy="33" r="2.8" fill="#94a3b8" />
+            <circle cx="5" cy="9" r="3" class="brand-ssd" />
+            <circle cx="5" cy="17" r="3" class="brand-ssd" />
+            <circle cx="5" cy="25" r="2.8" class="brand-hdd" />
+            <circle cx="5" cy="33" r="2.8" class="brand-hdd" />
             <path
               d="M 8,9  C 16,9  16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
             <path
               d="M 8,17 C 16,17 16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
             <path
               d="M 8,25 C 16,25 16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
             <path
               d="M 8,33 C 16,33 16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
-            <circle cx="28" cy="21" r="6" fill="#3b6ff0" />
+            <circle cx="28" cy="21" r="6" class="brand-mount" />
             <text
               x="44"
               y="28"
-              font-family="'JetBrains Mono','Fira Code','Courier New',monospace"
               font-size="22"
               font-weight="700"
-              fill="#1a202c"
+              fill="currentColor"
             >
               pfs
             </text>
@@ -151,558 +151,308 @@
       </div>
     </nav>
 
-    <!-- ─── HERO ─────────────────────────────────────────────────────────────── -->
+    <main id="main" tabindex="-1">
+      <section class="hero">
+        <div class="container">
+          <div>
+            <h1>PolicyFS combines multiple disks into one mount</h1>
+            <p class="hero-sub">Path rules choose where new files go. An optional index serves directory listings for archive disks on Linux.</p>
+            <div class="hero-ctas">
+              <a href="https://docs.policyfs.org/getting-started/" class="btn-primary">Get started</a>
+              <a href="/use-cases.html" class="btn-secondary">See use cases</a>
+            </div>
+          </div>
 
-    <section class="hero">
-      <div class="container">
-        <div class="hero-text">
-          <h1>One mount.<br />Many disks.<br />Explicit rules.</h1>
-          <p class="hero-sub">
-            PolicyFS unifies multiple disks under one mountpoint, routes reads and writes by explicit rules, and keeps
-            archive disk metadata in a local index so scans don't needlessly spin up sleeping drives.
+          <figure class="storage-board" data-mode="scan" aria-labelledby="storage-title">
+            <div class="storage-heading">
+              <h2 id="storage-title">Storage topology</h2>
+              <a href="#example-config">View YAML</a>
+            </div>
+
+            <fieldset class="storage-modes" hidden>
+              <legend class="home-visually-hidden">Choose a storage operation</legend>
+              <label><input type="radio" name="storage-mode" value="scan" checked /> <span>List files</span></label>
+              <label><input type="radio" name="storage-mode" value="write" /> <span>New file</span></label>
+              <label><input type="radio" name="storage-mode" value="maint" /> <span>Maintenance</span></label>
+            </fieldset>
+
+            <div class="storage-schematic" aria-hidden="true">
+              <div class="storage-input">
+                <span data-show="scan write"><code>/mnt/pfs/media</code><small>FUSE mount</small></span>
+                <span data-show="maint"><code>systemd timer</code><small>Scheduled job</small></span>
+              </div>
+
+              <svg class="storage-stem" viewBox="0 0 24 20" width="24" height="20" focusable="false">
+                <path d="M12 0V20 M8 14l4 4 4-4" />
+              </svg>
+
+              <div class="storage-engine">
+                <span data-show="scan"><code>pfs daemon</code><small>Merge listings</small></span>
+                <span data-show="write"><code>pfs daemon</code><small>Resolve write target</small></span>
+                <span data-show="maint"><code>pfs maint media</code><small>Move, prune, index</small></span>
+              </div>
+
+              <svg class="storage-wiring" viewBox="0 0 480 56" width="480" height="56" preserveAspectRatio="none" focusable="false">
+                <path class="storage-wire" d="M240 0v24H80v32 M240 24h160v32 M240 24v32" />
+                <path class="storage-wire-active storage-wire-ssd" data-show="scan write" d="M240 0v24H80v32" />
+                <path class="storage-wire-active storage-wire-index" data-show="scan" d="M240 0v24h160v32" />
+                <path class="storage-wire-active storage-wire-hdd" data-show="maint" d="M240 0v56" />
+                <path class="storage-wire-active storage-wire-ssd" data-show="write" d="M74 46l6 6 6-6" />
+                <path class="storage-wire-active storage-wire-ssd" data-show="scan" d="M74 32l6-6 6 6" />
+                <path class="storage-wire-active storage-wire-index" data-show="scan" d="M394 32l6-6 6 6" />
+                <path class="storage-wire-active storage-wire-hdd" data-show="maint" d="M234 46l6 6 6-6" />
+              </svg>
+
+              <div class="storage-devices">
+                <div class="storage-device storage-device-ssd">
+                  <svg viewBox="0 0 20 20" width="20" height="20" fill="none" focusable="false">
+                    <rect x="3.5" y="3.5" width="13" height="13" rx="2" />
+                    <path d="M7 7h6v6H7z M7 1.5v2m6-2v2M7 16.5v2m6-2v2M1.5 7h2m-2 6h2m13-6h2m-2 6h2" />
+                  </svg>
+                  <code>ssd1</code>
+                  <small data-show="scan">List files</small>
+                  <small data-show="write">Create here</small>
+                  <small data-show="maint">Move source</small>
+                </div>
+
+                <div class="storage-device storage-device-hdd">
+                  <svg viewBox="0 0 20 20" width="20" height="20" fill="none" focusable="false">
+                    <rect x="3" y="2.5" width="14" height="15" rx="2" />
+                    <circle cx="10" cy="8.5" r="3.25" />
+                    <path d="M7 14h6 M10 8.5l3.5 3.5" />
+                  </svg>
+                  <code>hdd1, hdd2</code>
+                  <small data-show="scan write">Indexed HDDs</small>
+                  <small data-show="maint">Move &amp; prune</small>
+                </div>
+
+                <div class="storage-device storage-device-index">
+                  <svg viewBox="0 0 20 20" width="20" height="20" fill="none" focusable="false">
+                    <ellipse cx="10" cy="5" rx="6" ry="2.5" />
+                    <path d="M4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" />
+                  </svg>
+                  <code>index.db</code>
+                  <small data-show="scan">HDD listings</small>
+                  <small data-show="write">SQLite index</small>
+                  <small data-show="maint">Refresh index</small>
+                </div>
+              </div>
+
+              <svg class="storage-wiring storage-transfer" viewBox="0 0 480 24" width="480" height="24" preserveAspectRatio="none" focusable="false">
+                <g data-show="maint">
+                  <path class="storage-wire-active storage-wire-ssd" d="M80 0v16h140V0 M214 8l6-6 6 6" />
+                  <path class="storage-wire-active storage-wire-index" d="M260 0v16h140V0 M394 8l6-6 6 6" />
+                </g>
+              </svg>
+            </div>
+
+            <figcaption class="storage-caption" aria-live="polite" aria-atomic="true">
+              <p data-show="scan">SQLite supplies HDD listings. Reading a file still accesses the disk that stores it.</p>
+              <p data-show="write">The rule sends new files to <code>ssd1</code>. If it fills, a write can fail with <code>ENOSPC</code>. Reads can still resolve across all three disks.</p>
+              <p data-show="maint">A timer runs <code>pfs maint media</code>. The mover archives eligible files, then prune and index run as configured. Both phases are skipped if nothing moves.</p>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="home-section features">
+        <div class="container home-section-grid">
+          <h2 class="section-title">Storage policies</h2>
+          <div class="home-rows">
+            <div>
+              <h3>Route by path</h3>
+              <p>The first matching rule takes precedence. Set the write policy to <code>first_found</code>, <code>most_free</code> or <code>least_free</code>.
+                When enabled, path preservation favors disks that already contain the parent directory.</p>
+            </div>
+            <div>
+              <h3>Index archive metadata</h3>
+              <p>SQLite can serve listings and attributes while HDDs sleep.</p>
+            </div>
+            <div>
+              <h3>Schedule maintenance</h3>
+              <p>Batch moves, deferred changes and index refreshes with systemd.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="home-section use-cases">
+        <div class="container home-section-grid">
+          <h2 class="section-title">For mostly static libraries and archives</h2>
+          <div class="home-rows">
+            <div>
+              <h3>Media libraries</h3>
+              <p>Grow storage without changing library paths.</p>
+            </div>
+            <div>
+              <h3>NVR and CCTV retention</h3>
+              <p>Record to an SSD and move older footage to an HDD.</p>
+            </div>
+            <div class="home-case-action">
+              <a class="home-text-link" href="https://docs.policyfs.org/use-cases/">See configuration examples</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── COMPARISON ────────────────────────────────────────────────────────── -->
+
+      <section class="home-section comparison">
+        <div class="container">
+          <h2 class="section-title" id="comparison-title">PolicyFS vs mergerfs</h2>
+          <p class="comparison-intro">
+            Indexed file contents are read-only through the PolicyFS mount. For broader POSIX support, see the <a href="https://github.com/trapexit/mergerfs">mergerfs documentation</a>.
           </p>
-          <div class="hero-ctas">
-            <a href="https://docs.policyfs.org/getting-started/" class="btn-primary">Get started</a>
-            <a href="/use-cases.html" class="btn-secondary">See use cases</a>
+          <div class="comparison-table-wrap">
+            <table class="comparison-table" aria-labelledby="comparison-title">
+              <thead>
+                <tr>
+                  <th scope="col">Feature</th>
+                  <th scope="col">PolicyFS</th>
+                  <th scope="col">mergerfs</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">FUSE pooling</th>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Read/write targets by glob</th>
+                  <td>Yes</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <th scope="row">Multiple write policies</th>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Optional metadata index</th>
+                  <td>Yes</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <th scope="row">Deferred archive mutations</th>
+                  <td>Yes</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <th scope="row">Built-in tier mover</th>
+                  <td>Yes</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <th scope="row">POSIX coverage</th>
+                  <td>Partial</td>
+                  <td>Broader</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
+      </section>
 
-        <div class="hero-diagram">
-          <svg
-            id="storage-svg"
-            viewBox="0 0 680 360"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-label="Storage flow diagram: SSDs and HDDs routing through the pfs daemon to a unified mountpoint"
-          >
-            <!-- ── guide paths (faint dashes, also used by animation.js) ──── -->
-            <path
-              id="path-ssd1"
-              d="M 110,89  C 165,89  165,200 222,200"
-              fill="none"
-              stroke="#dde3ed"
-              stroke-width="1.5"
-              stroke-dasharray="4 4"
-            />
-            <path
-              id="path-ssd2"
-              d="M 110,139 C 165,139 165,200 222,200"
-              fill="none"
-              stroke="#dde3ed"
-              stroke-width="1.5"
-              stroke-dasharray="4 4"
-            />
-            <path
-              id="path-hdd1"
-              d="M 110,199 C 165,199 165,200 222,200"
-              fill="none"
-              stroke="#dde3ed"
-              stroke-width="1.5"
-              stroke-dasharray="4 4"
-            />
-            <path
-              id="path-hdd2"
-              d="M 110,249 C 165,249 165,200 222,200"
-              fill="none"
-              stroke="#dde3ed"
-              stroke-width="1.5"
-              stroke-dasharray="4 4"
-            />
-            <path
-              id="path-hdd3"
-              d="M 110,299 C 165,299 165,200 222,200"
-              fill="none"
-              stroke="#dde3ed"
-              stroke-width="1.5"
-              stroke-dasharray="4 4"
-            />
-            <path
-              id="path-out"
-              d="M 422,200 L 520,200"
-              fill="none"
-              stroke="#dde3ed"
-              stroke-width="1.5"
-              stroke-dasharray="4 4"
-            />
+      <!-- ─── CONFIG SNIPPET ────────────────────────────────────────────────────── -->
 
-            <!-- ── SSD group label ─────────────────────────────────────────── -->
-            <text
-              x="20"
-              y="68"
-              font-family="monospace"
-              font-size="10"
-              fill="#2d7a3a"
-              font-weight="600"
-              letter-spacing="1.5"
-            >
-              SSD
-            </text>
-
-            <!-- SSD1 -->
-            <rect x="20" y="75" width="90" height="28" rx="4" fill="#edf7f1" stroke="#5db97a" stroke-width="1.5" />
-            <text
-              x="65"
-              y="93"
-              font-family="monospace"
-              font-size="12"
-              fill="#1f6333"
-              text-anchor="middle"
-              font-weight="600"
-            >
-              ssd1
-            </text>
-
-            <!-- SSD2 -->
-            <rect x="20" y="125" width="90" height="28" rx="4" fill="#edf7f1" stroke="#5db97a" stroke-width="1.5" />
-            <text
-              x="65"
-              y="143"
-              font-family="monospace"
-              font-size="12"
-              fill="#1f6333"
-              text-anchor="middle"
-              font-weight="600"
-            >
-              ssd2
-            </text>
-
-            <!-- ── HDD group label ─────────────────────────────────────────── -->
-            <text
-              x="20"
-              y="182"
-              font-family="monospace"
-              font-size="10"
-              fill="#4a5568"
-              font-weight="600"
-              letter-spacing="1.5"
-            >
-              HDD
-            </text>
-
-            <!-- HDD1 -->
-            <rect x="20" y="187" width="90" height="28" rx="4" fill="#edf0f7" stroke="#7a8fa8" stroke-width="1.5" />
-            <text
-              x="65"
-              y="205"
-              font-family="monospace"
-              font-size="12"
-              fill="#2d3748"
-              text-anchor="middle"
-              font-weight="600"
-            >
-              hdd1
-            </text>
-
-            <!-- HDD2 -->
-            <rect x="20" y="237" width="90" height="28" rx="4" fill="#edf0f7" stroke="#7a8fa8" stroke-width="1.5" />
-            <text
-              x="65"
-              y="255"
-              font-family="monospace"
-              font-size="12"
-              fill="#2d3748"
-              text-anchor="middle"
-              font-weight="600"
-            >
-              hdd2
-            </text>
-
-            <!-- HDD3 -->
-            <rect x="20" y="287" width="90" height="28" rx="4" fill="#edf0f7" stroke="#7a8fa8" stroke-width="1.5" />
-            <text
-              x="65"
-              y="305"
-              font-family="monospace"
-              font-size="12"
-              fill="#2d3748"
-              text-anchor="middle"
-              font-weight="600"
-            >
-              hdd3
-            </text>
-
-            <!-- ── pfs daemon box ──────────────────────────────────────────── -->
-            <rect
-              id="pfs-box"
-              x="222"
-              y="152"
-              width="200"
-              height="96"
-              rx="8"
-              fill="#ffffff"
-              stroke="#3b6ff0"
-              stroke-width="2"
-            />
-            <text
-              x="322"
-              y="183"
-              font-family="monospace"
-              font-size="22"
-              fill="#3b6ff0"
-              text-anchor="middle"
-              font-weight="700"
-            >
-              pfs
-            </text>
-            <text
-              x="322"
-              y="202"
-              font-family="system-ui, sans-serif"
-              font-size="12"
-              fill="#6b7a94"
-              text-anchor="middle"
-            >
-              routing rules
-            </text>
-            <text
-              x="322"
-              y="218"
-              font-family="system-ui, sans-serif"
-              font-size="12"
-              fill="#6b7a94"
-              text-anchor="middle"
-            >
-              metadata index
-            </text>
-            <text
-              x="322"
-              y="234"
-              font-family="system-ui, sans-serif"
-              font-size="12"
-              fill="#6b7a94"
-              text-anchor="middle"
-            >
-              deferred changes
-            </text>
-
-            <!-- ── unified mount box ──────────────────────────────────────── -->
-            <rect
-              id="mount-box"
-              x="520"
-              y="168"
-              width="140"
-              height="64"
-              rx="6"
-              fill="#f0f4ff"
-              stroke="#3b6ff0"
-              stroke-width="1.5"
-            />
-            <text
-              x="590"
-              y="196"
-              font-family="monospace"
-              font-size="12"
-              fill="#2d3748"
-              text-anchor="middle"
-              font-weight="600"
-            >
-              /mnt/pfs/media
-            </text>
-            <text
-              x="590"
-              y="214"
-              font-family="system-ui, sans-serif"
-              font-size="12"
-              fill="#6b7a94"
-              text-anchor="middle"
-            >
-              unified view
-            </text>
-
-            <!-- ── packet layer (populated by animation.js) ───────────────── -->
-            <g id="packet-layer"></g>
-          </svg>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─── FEATURES ─────────────────────────────────────────────────────────── -->
-
-    <section class="features">
-      <div class="container">
-        <p class="section-label">Features</p>
-        <h2 class="section-title">Storage behavior you can reason about</h2>
-        <div class="features-grid">
-          <div class="feature-card">
-            <div class="feature-icon">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M2 4h12M2 8h8M2 12h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-              </svg>
-            </div>
-            <h3>Policy-based routing</h3>
-            <p>
-              Route reads and writes by path pattern - one rule for <code>library/**</code>, another for everything
-              else. Write policies (<code>first_found</code>, <code>most_free</code>, <code>least_free</code>) choose a
-              write target. Path-preserving mode prefers targets where the parent directory exists to reduce scattering.
-            </p>
+      <section class="home-section home-config" id="example-config">
+        <div class="container home-section-grid">
+          <div>
+            <h2 class="section-title">Configure an SSD and two archive disks</h2>
+            <p>Write to <code>ssd1</code> and read from all three disks. On each run, the mover can archive files under <code>library/</code> that were last modified at least 24 hours ago.</p>
+            <p>Build the index with <code>pfs index media</code>. Schedule moves with
+              <a href="https://docs.policyfs.org/systemd/#timer-schedules">the maintenance timer</a>.</p>
           </div>
-
-          <div class="feature-card">
-            <div class="feature-icon">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="2" y="2" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8" />
-                <path d="M5 8h6M5 5.5h6M5 10.5h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              </svg>
-            </div>
-            <h3>Fewer unnecessary wakeups (optional)</h3>
-            <p>
-              For archive disks, PolicyFS can keep metadata-heavy scans from touching sleeping drives unnecessarily. You
-              can run maintenance jobs during a scheduled window (for example, overnight) when waking disks is
-              acceptable.
-            </p>
-          </div>
-
-          <div class="feature-card">
-            <div class="feature-icon">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8 2v4l2.5 2.5"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.8" />
-              </svg>
-            </div>
-            <h3>Built-in maintenance cycle</h3>
-            <p>
-              PolicyFS includes maintenance jobs for tiered storage: move colder files to an archive tier, apply queued
-              changes, and refresh metadata. This works well with systemd timers and a simple “maintenance window”
-              model.
-            </p>
-          </div>
+          <details class="home-config-file" open>
+            <summary id="config-file-name">View /etc/pfs/pfs.yaml</summary>
+            <pre tabindex="0" aria-labelledby="config-file-name"><code><span class="y-key">mounts:</span>
+  <span class="y-key">media:</span>
+    <span class="y-key">mountpoint:</span> /mnt/pfs/media
+    <span class="y-key">storage_paths:</span>
+      - id: ssd1
+        path: /mnt/nvme/cache
+      - id: hdd1
+        path: /mnt/hdd1/media
+        indexed: true
+      - id: hdd2
+        path: /mnt/hdd2/media
+        indexed: true
+    <span class="y-key">routing_rules:</span>
+      - match: <span class="y-str">"**"</span>
+        read_targets: [ssd1, hdd1, hdd2]
+        write_targets: [ssd1]
+        write_policy: first_found
+    <span class="y-key">mover:</span>
+      jobs:
+        - name: archive
+          trigger: { type: manual }
+          source:
+            paths: [ssd1]
+            patterns: [<span class="y-str">"library/**"</span>]
+          destination:
+            paths: [hdd1, hdd2]
+            policy: most_free
+          conditions: { min_age: 24h }</code></pre>
+          </details>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="how-it-works">
-      <div class="container">
-        <p class="section-label">Workflow</p>
-        <h2 class="section-title">Write fast, archive later</h2>
-        <div class="steps">
-          <div class="step">
-            <div class="step-num">1</div>
-            <h4>One path for your apps</h4>
-            <p>Expose a single mountpoint and keep your directory layout stable as your storage grows.</p>
-          </div>
-
-          <div class="step">
-            <div class="step-num">2</div>
-            <h4>Put new writes on the fast tier</h4>
-            <p>Use explicit routing rules so new files land on SSDs (or your preferred fast tier).</p>
-          </div>
-
-          <div class="step">
-            <div class="step-num">3</div>
-            <h4>Run maintenance on your schedule</h4>
-            <p>Move colder files to archive disks and apply queued changes during a maintenance window.</p>
-          </div>
-
-          <div class="step">
-            <div class="step-num">4</div>
-            <h4>Keep archive disks quieter (optional)</h4>
-            <p>When configured, metadata-heavy scans can avoid touching sleeping archive disks unnecessarily.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="use-cases">
-      <div class="container">
-        <p class="section-label">Use cases</p>
-        <h2 class="section-title">A good fit for mostly-static libraries and archive tiers</h2>
-        <p class="comparison-intro" style="margin-bottom: 26px">
-          Media servers are a common example, but PolicyFS is also useful anywhere you want one merged path across many
-          disks, explicit placement rules, and a predictable maintenance window.
-        </p>
-        <div class="features-grid">
-          <div class="feature-card">
-            <h3>Media libraries</h3>
-            <p>
-              Keep a single path for your library while scaling storage over time. Reduce the “scan wakes every disk”
-              problem by separating normal access from scheduled maintenance.
-            </p>
-          </div>
-          <div class="feature-card">
-            <h3>NVR / CCTV retention</h3>
-            <p>
-              Write new footage to a fast tier, then migrate older recordings to an archive tier on a schedule without
-              changing paths.
-            </p>
-          </div>
-        </div>
-        <div style="margin-top: 22px">
-          <a href="https://docs.policyfs.org/use-cases/" class="btn-primary">See configuration examples →</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─── COMPARISON ────────────────────────────────────────────────────────── -->
-
-    <section class="comparison">
-      <div class="container">
-        <p class="section-label">Comparison</p>
-        <h2 class="section-title">pfs vs mergerfs</h2>
-        <p class="comparison-intro">
-          mergerfs is a mature FUSE union filesystem with broad POSIX coverage and a large install base. pfs is narrower
-          and focuses on explicit storage placement and metadata behavior. If you need maximum compatibility or complex
-          workloads, mergerfs is likely a better fit.
-        </p>
-        <div class="comparison-table-wrap">
-          <table class="comparison-table">
-            <thead>
-              <tr>
-                <th>Feature</th>
-                <th>pfs</th>
-                <th>mergerfs</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>FUSE-based storage pooling</td>
-                <td><span class="check">✓</span></td>
-                <td><span class="check">✓</span></td>
-              </tr>
-              <tr>
-                <td>Path-pattern routing rules</td>
-                <td><span class="check">✓</span></td>
-                <td><span class="cross">-</span></td>
-              </tr>
-              <tr>
-                <td>Multiple write target policies</td>
-                <td><span class="check">✓</span></td>
-                <td><span class="check">✓</span></td>
-              </tr>
-              <tr>
-                <td>Optional metadata index (reduced HDD wakeups)</td>
-                <td><span class="check">✓</span></td>
-                <td><span class="cross">-</span></td>
-              </tr>
-              <tr>
-                <td>Queued changes (applied later)</td>
-                <td><span class="check">✓</span></td>
-                <td><span class="cross">-</span></td>
-              </tr>
-              <tr>
-                <td>Built-in tiered storage mover</td>
-                <td><span class="check">✓</span></td>
-                <td><span class="cross">-</span></td>
-              </tr>
-              <tr>
-                <td>POSIX feature coverage</td>
-                <td><span class="partial">partial</span></td>
-                <td><span class="check">✓</span></td>
-              </tr>
-              <tr>
-                <td>Maturity &amp; ecosystem</td>
-                <td><span class="partial">newer</span></td>
-                <td><span class="check">established</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="comparison-caption">
-          pfs trades POSIX breadth for explicit, inspectable behavior. mergerfs covers more edge cases and has a longer
-          track record.
-        </p>
-      </div>
-    </section>
-
-    <!-- ─── CONFIG SNIPPET ────────────────────────────────────────────────────── -->
-
-    <section class="config-snippet">
-      <div class="container">
-        <p class="section-label">Configuration</p>
-        <h2 class="section-title">One YAML file, multiple mounts</h2>
-        <div class="snippet-wrap">
-          <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 4px">
-            A minimal two-tier setup: SSD as a write cache, HDDs as indexed archive storage.
-          </p>
-          <pre><span class="y-comment"># /etc/pfs/pfs.yaml</span>
-<span class="y-key">mounts</span><span class="y-punct">:</span>
-  <span class="y-key">media</span><span class="y-punct">:</span>
-    <span class="y-key">mountpoint</span><span class="y-punct">:</span> <span class="y-str">/mnt/pfs/media</span>  <span class="y-comment"># single path your apps use</span>
-
-    <span class="y-key">storage_paths</span><span class="y-punct">:</span>
-      <span class="y-punct">-</span> <span class="y-key">id</span><span class="y-punct">:</span>   <span class="y-str">ssd1</span>
-        <span class="y-key">path</span><span class="y-punct">:</span> <span class="y-str">/mnt/nvme/cache</span>  <span class="y-comment"># new files land here first</span>
-
-      <span class="y-punct">-</span> <span class="y-key">id</span><span class="y-punct">:</span>      <span class="y-str">hdd1</span>
-        <span class="y-key">path</span><span class="y-punct">:</span>    <span class="y-str">/mnt/hdd1/media</span>
-        <span class="y-key">indexed</span><span class="y-punct">:</span> <span class="y-bool">true</span>  <span class="y-comment"># metadata cached in SQLite; disk stays asleep</span>
-
-      <span class="y-punct">-</span> <span class="y-key">id</span><span class="y-punct">:</span>      <span class="y-str">hdd2</span>
-        <span class="y-key">path</span><span class="y-punct">:</span>    <span class="y-str">/mnt/hdd2/media</span>
-        <span class="y-key">indexed</span><span class="y-punct">:</span> <span class="y-bool">true</span>
-
-    <span class="y-key">routing_rules</span><span class="y-punct">:</span>
-      <span class="y-punct">-</span> <span class="y-key">match</span><span class="y-punct">:</span>         <span class="y-str">"**"</span>
-        <span class="y-key">targets</span><span class="y-punct">:</span>       <span class="y-punct">[</span><span class="y-str">ssd1</span><span class="y-punct">,</span> <span class="y-str">hdd1</span><span class="y-punct">,</span> <span class="y-str">hdd2</span><span class="y-punct">]</span>
-        <span class="y-key">write_policy</span><span class="y-punct">:</span>  <span class="y-str">most_free</span>  <span class="y-comment"># new files go to the disk with most free space</span></pre>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─── INSTALL CTA ────────────────────────────────────────────────────────── -->
-
-    <section class="install-cta">
-      <div class="container">
-        <div>
-          <h2>Get started</h2>
-          <p>Install PolicyFS, create your first mount, and start the maintenance jobs.</p>
-        </div>
-        <div class="install-cmd">
-          <a href="https://docs.policyfs.org/getting-started/" class="btn-primary">Get started →</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─── FOOTER ────────────────────────────────────────────────────────────── -->
+    </main>
 
     <footer>
+      <section class="home-section install-cta">
+        <div class="container">
+          <div>
+            <h2>Install PolicyFS</h2>
+          </div>
+          <div class="install-cmd">
+            <a href="https://docs.policyfs.org/getting-started/" class="btn-primary">Read the installation guide</a>
+          </div>
+        </div>
+      </section>
       <div class="container">
-        <a href="https://policyfs.org" class="footer-brand">
-          <svg width="68" height="23" viewBox="2 6 90 30" xmlns="http://www.w3.org/2000/svg" aria-label="PolicyFS">
-            <circle cx="5" cy="9" r="3" fill="#48bb78" />
-            <circle cx="5" cy="17" r="3" fill="#48bb78" />
-            <circle cx="5" cy="25" r="2.8" fill="#94a3b8" />
-            <circle cx="5" cy="33" r="2.8" fill="#94a3b8" />
+        <a href="/" class="footer-brand" aria-label="PolicyFS home">
+          <svg width="68" height="23" viewBox="2 6 90 30" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="5" cy="9" r="3" class="brand-ssd" />
+            <circle cx="5" cy="17" r="3" class="brand-ssd" />
+            <circle cx="5" cy="25" r="2.8" class="brand-hdd" />
+            <circle cx="5" cy="33" r="2.8" class="brand-hdd" />
             <path
               d="M 8,9  C 16,9  16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
             <path
               d="M 8,17 C 16,17 16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
             <path
               d="M 8,25 C 16,25 16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
             <path
               d="M 8,33 C 16,33 16,21 22,21"
-              stroke="#dde3ed"
+              class="brand-connector"
               stroke-width="1.5"
               fill="none"
               stroke-linecap="round"
             />
-            <circle cx="28" cy="21" r="6" fill="#3b6ff0" />
+            <circle cx="28" cy="21" r="6" class="brand-mount" />
             <text
               x="44"
               y="28"
-              font-family="'JetBrains Mono','Fira Code','Courier New',monospace"
               font-size="22"
               font-weight="700"
-              fill="#4a5568"
+              fill="currentColor"
             >
               pfs
             </text>

@@ -49,8 +49,10 @@
     })
 
     document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape') return
-      if (isOpen(btn, menu)) closeMenu(btn, menu)
+      if (e.key !== 'Escape' || !isOpen(btn, menu)) return
+      var restoreFocus = menu.contains(document.activeElement)
+      closeMenu(btn, menu)
+      if (restoreFocus) btn.focus()
     })
 
     document.addEventListener('click', function (e) {
