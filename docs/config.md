@@ -131,12 +131,12 @@ Changes to `mounts.<name>.statfs.*` require restarting the daemon.
 
 List of physical storage roots. Each entry:
 
-| Field         | Type   | Required | Default | Description                                                                       |
-| ------------- | ------ | -------- | ------- | --------------------------------------------------------------------------------- |
-| `id`          | string | yes      | -       | Stable identifier used in logs, database, and config references.                  |
-| `path`        | string | yes      | -       | Absolute filesystem path.                                                         |
-| `indexed`     | bool   | no       | `false` | When `true`, metadata is served from the SQLite index and mutations are deferred. |
-| `min_free_gb` | float  | no       | `0`     | Minimum free space in GiB. Write targets below this threshold are skipped.        |
+| Field         | Type   | Required | Default | Description                                                                |
+| ------------- | ------ | -------- | ------- | -------------------------------------------------------------------------- |
+| `id`          | string | yes      | -       | Stable identifier used in logs, database, and config references.           |
+| `path`        | string | yes      | -       | Absolute filesystem path.                                                  |
+| `indexed`     | bool   | no       | `false` | Serve metadata from SQLite. File contents are read-only through the mount. |
+| `min_free_gb` | float  | no       | `0`     | Minimum free space in GiB. Write targets below this threshold are skipped. |
 
 ### `storage_groups`
 
@@ -157,9 +157,24 @@ List of routing rules evaluated top-to-bottom. First match wins.
 | `match`           | string | yes      | -             | Glob pattern for virtual paths. `**` matches any depth.         |
 | `targets`         | list   | no       | -             | Shorthand: sets both `read_targets` and `write_targets`.        |
 | `read_targets`    | list   | no       | -             | Storage IDs or group names for reads.                           |
-| `write_targets`   | list   | no       | -             | Storage IDs or group names for writes.                          |
+| `write_targets`   | list   | no       | -             | Storage IDs or groups. Writes skip indexed storage.             |
 | `write_policy`    | string | no       | `first_found` | Target selection: `first_found`, `most_free`, or `least_free`.  |
 | `path_preserving` | bool   | no       | `false`       | Prefer write targets where the parent directory already exists. |
+
+**Indexed storage in routing rules**
+
+With the storage groups from the [full example](#full-example), applications can read from both groups. PolicyFS skips indexed HDDs before checking parent directories or free space, so new files go to the SSD even if an HDD has more space.
+
+```yaml
+routing_rules:
+  - match: '**'
+    targets: [ssds, hdds]
+    write_policy: most_free
+```
+
+If the SSD falls below `min_free_gb`, creation returns `ENOSPC`. The mover can still use indexed destinations.
+
+If a rule has only indexed write targets, the mount still works. Creating files or directories returns `EROFS`, and `pfs doctor` suggests adding a non-indexed target.
 
 !!! warning "Catch-all rule required"
 The last rule **must** be `match: '**'`. PolicyFS rejects configs without a catch-all rule, and only one catch-all is allowed.

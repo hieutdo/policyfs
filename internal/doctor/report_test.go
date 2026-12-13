@@ -206,9 +206,10 @@ func TestGenerateSuggestions_shouldIncludeActionableItems(t *testing.T) {
 			ConfigValid: false,
 		},
 		{
-			Name:                 "media",
-			ConfigValid:          true,
-			FusePermissionErrors: CheckResult{Name: "fuse perms", Pass: false, Detail: "1 in last 15m"},
+			Name:                  "media",
+			ConfigValid:           true,
+			IndexedOnlyWriteRules: []string{"archive/**"},
+			FusePermissionErrors:  CheckResult{Name: "fuse perms", Pass: false, Detail: "1 in last 15m"},
 			SystemdTimers: &SystemdTimersReport{
 				Supported: true,
 				Redundant: []string{"pfs-index@media.timer", "pfs-move@media.timer"},
@@ -223,6 +224,7 @@ func TestGenerateSuggestions_shouldIncludeActionableItems(t *testing.T) {
 
 	s := generateSuggestions(report)
 	require.Contains(t, s, "Mount \"bad\": fix config errors above before running doctor again")
+	require.Contains(t, s, `Mount "media": rule "archive/**" has only indexed write targets. Add a non-indexed target if applications need to create files`)
 	foundPerm := false
 	for _, item := range s {
 		if strings.HasPrefix(item, "Mount \"media\": recent permission errors detected") {

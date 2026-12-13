@@ -16,6 +16,8 @@ PolicyFS is different: it presents a single mountpoint backed by multiple underl
 
 `min_free_gb` is a write-target eligibility rule, not a statfs reservation. Current statfs reporting does not subtract it from the reported free space. A write can therefore be rejected for a specific target even when mount-wide `df` reports free space from other write targets.
 
+Both modes exclude indexed storage from total and available capacity. If all write targets in the queried pool are indexed, `statfs` reports zero blocks. Existing files remain readable.
+
 ## Reporting modes
 
 ### `mount_pooled_targets` (default)
@@ -41,7 +43,7 @@ This mode is designed to help applications that call `statfs` on a specific dire
 
 Consider a mount with the following intent:
 
-- `library/**` should write to HDDs.
+- `library/**` should write to non-indexed HDDs.
 - Everything else should write to a single SSD.
 
 In `path_pooled_targets` mode:
@@ -61,8 +63,10 @@ When pooling stats across multiple roots, some roots may fail `statfs` (e.g. dis
 
 - `ignore_failed`: pool what succeeds; if everything fails, fall back to loopback reporting.
 - `fail_eio`: return `EIO` if any root fails.
-- `fallback_effective_target`: if pooling cannot complete, fall back to reporting the selected write target for the requested path; if that also fails, fall back to loopback.
+- `fallback_effective_target`: if pooling cannot complete, fall back to reporting the selected write target for the requested path; if that fails, try accessible non-indexed write targets in order before falling back to loopback.
 - `fallback_loopback`: if pooling cannot complete, fall back to loopback reporting.
+
+Loopback uses the first configured storage path. If that path is indexed, loopback reports zero blocks.
 
 ## Recommendation
 

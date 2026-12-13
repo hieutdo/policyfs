@@ -41,10 +41,6 @@ func (n *Node) Symlink(ctx context.Context, target string, name string, out *gof
 		return nil, toErrno(err)
 	}
 	log.Debug().Str("op", "symlink").Str("path", virtualPath).Str("target", target).Str("storage_id", writeTarget.ID).Bool("indexed", writeTarget.Indexed).Msg("symlink selected write target")
-	if writeTarget.Indexed {
-		log.Debug().Str("op", "symlink").Str("path", virtualPath).Str("target", target).Str("storage_id", writeTarget.ID).Msg("symlink blocked: indexed target is read-only")
-		return nil, syscall.EROFS
-	}
 
 	physicalPath := filepath.Join(writeTarget.Root, virtualPath)
 	if err := materializeParentDirs(ctx, writeTarget.Root, virtualPath); err != nil {

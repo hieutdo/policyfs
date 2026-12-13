@@ -21,6 +21,7 @@ import (
 	"github.com/hieutdo/policyfs/internal/humanfmt"
 	"github.com/hieutdo/policyfs/internal/indexdb"
 	"github.com/hieutdo/policyfs/internal/lock"
+	"github.com/hieutdo/policyfs/internal/router"
 )
 
 // BuildReport builds the doctor report in text mode. It never fails-fast;
@@ -86,6 +87,9 @@ func BuildReport(cfgPath string, rootCfg *config.RootConfig, loadErr error, filt
 		}
 
 		mountCfg := rootCfg.Mounts[name]
+		if rt, err := router.New(&mountCfg); err == nil {
+			m.IndexedOnlyWriteRules = rt.IndexedOnlyWriteRules()
+		}
 		logPath := resolveDoctorLogFilePath(name, rootCfg.Log)
 
 		m.Daemon = checkDaemonLock(name)
@@ -1053,6 +1057,10 @@ func generateSuggestions(report *Report) []string {
 		if !m.ConfigValid {
 			suggestions = append(suggestions, fmt.Sprintf("Mount %q: fix config errors above before running doctor again", m.Name))
 			continue
+		}
+		for _, pattern := range m.IndexedOnlyWriteRules {
+			suggestions = append(suggestions, fmt.Sprintf(
+				"Mount %q: rule %q has only indexed write targets. Add a non-indexed target if applications need to create files", m.Name, pattern))
 		}
 		if m.FusePermissionErrors.Name != "" && !m.FusePermissionErrors.Pass {
 			suggestions = append(suggestions, fmt.Sprintf("Mount %q: recent permission errors detected; check storage mount options and permissions (e.g. NFS root_squash, CIFS uid/gid), then reproduce and re-run doctor", m.Name))

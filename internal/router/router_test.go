@@ -488,3 +488,35 @@ func TestRouter_SelectWriteTarget_shouldReturnErrNoWriteSpace(t *testing.T) {
 func TestParentVirtualDir_shouldHandleRoot(t *testing.T) {
 	require.Equal(t, "", parentVirtualDir("a.mkv"))
 }
+
+// TestRouter_IndexedWriteTargets checks placement and diagnostics after group expansion.
+func TestRouter_IndexedWriteTargets(t *testing.T) {
+	rt, err := New(&config.MountConfig{
+		StoragePaths: []config.StoragePath{
+			{ID: "cold", Path: filepath.Join(t.TempDir(), "offline"), Indexed: true},
+			{ID: "hot", Path: t.TempDir()},
+		},
+		StorageGroups: map[string][]string{"archive": {"cold"}, "pool": {"cold", "hot"}},
+		RoutingRules: []config.RoutingRule{
+			{Match: "archive/**", Targets: []string{"archive"}, WritePolicy: "first_found"},
+			{Match: "readonly/**", ReadTargets: []string{"cold"}},
+			{Match: "**", WriteTargets: []string{"pool"}, WritePolicy: "most_free"},
+		},
+	})
+	require.NoError(t, err)
+
+	t.Run("should skip offline indexed storage before checking free space", func(t *testing.T) {
+		target, err := rt.SelectWriteTarget("new")
+		require.NoError(t, err)
+		require.Equal(t, "hot", target.ID)
+	})
+	t.Run("should identify only rules with exclusively indexed write targets", func(t *testing.T) {
+		require.Equal(t, []string{"archive/**"}, rt.IndexedOnlyWriteRules())
+	})
+	t.Run("should return a typed routing error for indexed-only placement", func(t *testing.T) {
+		_, err := rt.SelectWriteTarget("archive/new")
+		require.ErrorIs(t, err, ErrNoTargetsResolved)
+		var kind *errkind.KindError
+		require.ErrorAs(t, err, &kind)
+	})
+}

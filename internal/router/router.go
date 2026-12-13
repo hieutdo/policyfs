@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -145,7 +146,8 @@ func (r *Router) ResolveReadTargets(virtualPath string) ([]Target, error) {
 	return r.targetsFromIDs(ids)
 }
 
-// ResolveWriteTargets returns storage targets for writes for the given virtual path.
+// ResolveWriteTargets returns configured targets, including indexed storage.
+// Writable opens use this distinction to report EROFS when only indexed files match.
 func (r *Router) ResolveWriteTargets(virtualPath string) ([]Target, error) {
 	if r == nil {
 		return nil, &errkind.NilError{What: "router"}
@@ -162,7 +164,23 @@ func (r *Router) ResolveWriteTargets(virtualPath string) ([]Target, error) {
 	return r.targetsFromIDs(ids)
 }
 
-// SelectWriteTarget selects a single write target for a virtual path.
+// IndexedOnlyWriteRules lists patterns whose configured write targets are all indexed.
+// Inspect the rules directly because a glob is not a concrete request path.
+func (r *Router) IndexedOnlyWriteRules() []string {
+	var patterns []string
+	for _, cr := range r.rules {
+		ids, err := r.expandTargets(cr.write)
+		if err != nil {
+			continue
+		}
+		if !slices.ContainsFunc(ids, func(id string) bool { return !r.storageByID[id].Indexed }) {
+			patterns = append(patterns, cr.rule.Match)
+		}
+	}
+	return patterns
+}
+
+// SelectWriteTarget selects a non-indexed target for a new entry.
 //
 // This applies mount routing rule attributes: path_preserving, min_free_gb, and write_policy.
 func (r *Router) SelectWriteTarget(virtualPath string) (Target, error) {
@@ -182,6 +200,12 @@ func (r *Router) SelectWriteTarget(virtualPath string) (Target, error) {
 	candidates, err := r.targetsFromIDs(ids)
 	if err != nil {
 		return Target{}, err
+	}
+
+	// Indexed storage cannot accept new entries. Skip it before probing parents or space.
+	candidates = slices.DeleteFunc(candidates, func(t Target) bool { return t.Indexed })
+	if len(candidates) == 0 {
+		return Target{}, &errkind.KindError{Kind: ErrNoTargetsResolved, Msg: "all configured write targets are indexed"}
 	}
 
 	parent := parentVirtualDir(virtualPath)

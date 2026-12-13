@@ -103,27 +103,27 @@ When an application reads a file through the mount, the daemon resolves `read_ta
 
 When an application creates a new file, the daemon picks a single write target through a pipeline:
 
-1. Match the routing rule and resolve `write_targets`.
-2. Apply `path_preserving` (prefer targets where the parent dir already exists).
-3. Apply `min_free_gb` filtering.
-4. Select a single target via `write_policy`.
-5. Create the file on the chosen physical target.
+1. Match the routing rule and expand storage groups in `write_targets`.
+2. Skip indexed storage. If no targets remain, return `EROFS`.
+3. With `path_preserving`, prefer targets where the parent directory exists.
+4. Check `min_free_gb`. If all remaining targets fall below their thresholds, return `ENOSPC`.
+5. Apply `write_policy` and create the file on the selected target.
 
 ### Immediate vs deferred operations
 
 Not all filesystem operations reach the physical disk immediately. The behavior depends on whether the target storage is indexed:
 
 - **Non-indexed storage:** apply the physical operation immediately.
-- **Indexed storage:** apply metadata changes to the index and append an event for later physical application by `pfs prune`.
+- **Indexed storage:** record supported metadata changes in the index and event log. `pfs prune` applies them to disk later.
 
 | Operation                       | Non-indexed          | Indexed                                      |
 | ------------------------------- | -------------------- | -------------------------------------------- |
-| Create, Mkdir, Write            | Physical immediately | Physical immediately                         |
+| Create, Mkdir, Mknod, Write     | Physical immediately | Read-only through the mount (`EROFS`)        |
 | Delete (unlink/rmdir)           | Physical immediately | Mark deleted in index + append DELETE event  |
 | Rename                          | Physical immediately | Update index + append RENAME event           |
 | Setattr (chmod, chown, utimens) | Physical immediately | Update index metadata + append SETATTR event |
 
-File creation and data writes always go to the physical disk - the deferred path only applies to metadata mutations (delete, rename, setattr). This means an indexed HDD only needs to spin up when new files are written to it, not when existing files are deleted or renamed.
+Use non-indexed storage for new files and content writes through the mount. The mover writes directly to archive disks. Reading file contents and running maintenance can wake those disks.
 
 ## Disk spindown (power saving)
 
@@ -190,7 +190,7 @@ A rule defines:
 | ----------------- | ---------------------------------------------------------------------------- |
 | `match`           | Glob pattern matched against the virtual path. `**` matches any depth.       |
 | `read_targets`    | Storage IDs or group names used for reads and directory listings.            |
-| `write_targets`   | Storage IDs or group names used for writes (create, link, rename).           |
+| `write_targets`   | Storage IDs or groups for writes. New entries skip indexed storage.          |
 | `write_policy`    | How to pick one write target from the candidates - see below.                |
 | `path_preserving` | When `true`, prefer write targets where the parent directory already exists. |
 
@@ -216,7 +216,7 @@ If no target has the parent directory, all candidates remain eligible and the wr
 
 This keeps related files together - for example, all files in `library/movies/MovieA/` will land on the same disk.
 
-**Example:** You have `hdd1` and `hdd2`. Jellyfin downloads a movie and creates `library/movies/Inception/` on `hdd1`. Later, a subtitle file arrives for the same movie. With `path_preserving: true`, PolicyFS writes `library/movies/Inception/Inception.en.srt` to `hdd1` - because the parent directory already exists there - rather than scattering it to `hdd2`.
+**Example:** Both `hdd1` and `hdd2` use `indexed: false`. Jellyfin downloads a movie and creates `library/movies/Inception/` on `hdd1`. Later, a subtitle file arrives for the same movie. With `path_preserving: true`, PolicyFS writes `library/movies/Inception/Inception.en.srt` to `hdd1` - because the parent directory already exists there - rather than scattering it to `hdd2`.
 
 ## Directory listings
 

@@ -178,17 +178,23 @@ func statfsWriteTarget(rt *router.Router, virtualPath string, out *gofuse.Statfs
 	}
 
 	// Fallback: if write target selection fails for any reason, report the first
-	// resolved write target in routing order.
+	// accessible non-indexed write target in routing order.
 	targets, err := rt.ResolveWriteTargets(virtualPath)
 	if err != nil || len(targets) == 0 {
 		return false
 	}
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(targets[0].Root, &st); err != nil {
-		return false
+	for _, target := range targets {
+		if target.Indexed {
+			continue
+		}
+		var st syscall.Statfs_t
+		if err := syscall.Statfs(target.Root, &st); err != nil {
+			continue
+		}
+		out.FromStatfsT(&st)
+		return true
 	}
-	out.FromStatfsT(&st)
-	return true
+	return false
 }
 
 // statfsPooledRoots pools statfs across multiple filesystem roots and populates out.

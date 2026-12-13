@@ -206,7 +206,7 @@ sudo mkdir -p /mnt/disk1/media /mnt/disk2/media
 If these paths do not exist, `pfs@<mount>.service` will fail to start.
 
 !!! note "Indexed storage expectations"
-`indexed: true` is optional and only affects metadata operations (like directory listing). File content reads still come from the owning disk, and maintenance jobs will spin disks by design.
+With `indexed: true`, SQLite serves directory listings. File contents are read-only through the mount. Reading a file or running maintenance can wake the disk.
 
 !!! tip "Not sure what config to use?"
 See [Use cases](use-cases.md) - pick the pattern closest to your setup and copy it as your starting point.

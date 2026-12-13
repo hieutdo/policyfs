@@ -268,7 +268,18 @@ func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno 
 		}
 	}
 
-	pooled := func(roots []string) syscall.Errno {
+	pooled := func(targets []router.Target) syscall.Errno {
+		roots := make([]string, 0, len(targets))
+		for _, t := range targets {
+			if !t.Indexed {
+				roots = append(roots, t.Root)
+			}
+		}
+		// An indexed-only pool is valid. Falling back to loopback would
+		// advertise space that cannot be used for new files.
+		if len(targets) > 0 && len(roots) == 0 {
+			return statfsNoWritableSpace(out)
+		}
 		if len(roots) == 0 {
 			switch onError {
 			case "fail_eio":
@@ -321,11 +332,7 @@ func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno 
 		if err != nil || len(targets) == 0 {
 			return pooled(nil)
 		}
-		roots := make([]string, 0, len(targets))
-		for _, t := range targets {
-			roots = append(roots, t.Root)
-		}
-		return pooled(roots)
+		return pooled(targets)
 	case "path_pooled_targets":
 		if rt == nil {
 			return pooled(nil)
@@ -334,11 +341,7 @@ func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno 
 		if err != nil || len(targets) == 0 {
 			return pooled(nil)
 		}
-		roots := make([]string, 0, len(targets))
-		for _, t := range targets {
-			roots = append(roots, t.Root)
-		}
-		return pooled(roots)
+		return pooled(targets)
 	default:
 		if statfsWriteTarget(rt, virtualPath, out) {
 			return 0
@@ -347,10 +350,20 @@ func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno 
 	}
 }
 
+// statfsNoWritableSpace reports zero capacity without probing indexed storage.
+func statfsNoWritableSpace(out *gofuse.StatfsOut) syscall.Errno {
+	*out = gofuse.StatfsOut{Bsize: 4096, Frsize: 4096, NameLen: 255}
+	return 0
+}
+
 // statfsLoopback reports filesystem stats from primaryRootPath when pooled or target statfs falls back.
 func (n *Node) statfsLoopback(virtualPath string, out *gofuse.StatfsOut) syscall.Errno {
 	if n == nil || n.reload == nil || strings.TrimSpace(n.reload.primaryRootPath) == "" {
 		return syscall.EIO
+	}
+	// The loopback root is the first configured storage, even when indexed.
+	if len(n.reload.storagePaths) > 0 && n.reload.storagePaths[0].Indexed {
+		return statfsNoWritableSpace(out)
 	}
 	primaryRoot := n.reload.primaryRootPath
 	p := filepath.Join(primaryRoot, virtualPath)

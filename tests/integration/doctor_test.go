@@ -34,3 +34,19 @@ func TestDoctorSmoke(t *testing.T) {
 		require.Contains(t, string(out), "Mount:")
 	})
 }
+
+// TestDoctorIndexedTargets checks that indexed-only rules produce advice without failing doctor.
+func TestDoctorIndexedTargets(t *testing.T) {
+	cfg := createIndexedCfg()
+	cfg.StorageGroups = map[string][]string{"archive": {"hdd1"}}
+	cfg.RoutingRules = []config.RoutingRule{
+		{Match: "archive/**", ReadTargets: cfg.ReadTargets, WriteTargets: []string{"archive"}},
+		{Match: "**", Targets: cfg.Targets},
+	}
+	withMountedFS(t, cfg, func(env *MountedFS) {
+		out, err := exec.Command(pfsBin, "--config", env.ConfigPath, "doctor", env.MountName).CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		require.Contains(t, string(out), `rule "archive/**" has only indexed write targets`)
+		require.NotContains(t, string(out), `rule "**" has only indexed write targets`)
+	})
+}

@@ -42,11 +42,6 @@ func (n *Node) Create(ctx context.Context, name string, flags uint32, mode uint3
 		return nil, nil, 0, toErrno(err)
 	}
 	log.Debug().Str("op", "create").Str("path", virtualPath).Str("storage_id", target.ID).Bool("indexed", target.Indexed).Msg("create selected write target")
-	// Indexed targets are not writable yet.
-	if target.Indexed {
-		log.Debug().Str("op", "create").Str("path", virtualPath).Str("storage_id", target.ID).Msg("create blocked: indexed target is read-only")
-		return nil, nil, 0, syscall.EROFS
-	}
 
 	physicalPath := filepath.Join(target.Root, virtualPath)
 	// Ensure the parent directory exists on the chosen target.
@@ -133,11 +128,6 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 		return nil, toErrno(err)
 	}
 	log.Debug().Str("op", "mkdir").Str("path", virtualPath).Str("storage_id", target.ID).Bool("indexed", target.Indexed).Msg("mkdir selected write target")
-	// Indexed targets are not writable yet.
-	if target.Indexed {
-		log.Debug().Str("op", "mkdir").Str("path", virtualPath).Str("storage_id", target.ID).Msg("mkdir blocked: indexed target is read-only")
-		return nil, syscall.EROFS
-	}
 
 	physicalPath := filepath.Join(target.Root, virtualPath)
 	// Ensure the parent directory exists on the chosen target.
@@ -226,10 +216,6 @@ func (n *Node) Mknod(ctx context.Context, name string, mode uint32, rdev uint32,
 		return nil, toErrno(err)
 	}
 	log.Debug().Str("op", "mknod").Str("path", virtualPath).Str("storage_id", target.ID).Bool("indexed", target.Indexed).Msg("mknod selected write target")
-	if target.Indexed {
-		log.Debug().Str("op", "mknod").Str("path", virtualPath).Str("storage_id", target.ID).Msg("mknod blocked: indexed target is read-only")
-		return nil, syscall.EROFS
-	}
 
 	physicalPath := filepath.Join(target.Root, virtualPath)
 	if err := materializeParentDirs(ctx, target.Root, virtualPath); err != nil {

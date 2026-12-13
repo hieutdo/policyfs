@@ -21,12 +21,13 @@ See [Concepts reference](concepts.md) for the full details.
 
 ## Maintenance cycle
 
-The three jobs run in order - either individually or via `pfs maint` which runs all three under one
-lock:
+`pfs maint` runs these jobs in order under one lock:
 
 ```
 pfs move  →  pfs prune  →  pfs index
 ```
+
+If the mover does no work, `pfs maint` skips prune and index. Run `pfs prune` on its own to apply queued changes in that case.
 
 | Job         | What it does                                                                                                                                                                 |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -49,7 +50,7 @@ Visual diagrams for each job: [policyfs.org/how-it-works](https://policyfs.org/h
 
 ## Further reading
 
-- [Use cases](use-cases.md) - ready-to-use config patterns for media servers, NVR, and seedboxes
+- [Use cases](use-cases.md) - config examples for media libraries, Frigate, and simple disk pooling
 - [Getting started](getting-started.md) - install and service setup
 - [Concepts reference](concepts.md) - indexed storage invariants, routing semantics, event log format
 - [Configuration](config.md) - full config schema with annotated examples
