@@ -10,7 +10,7 @@ A single config file (`/etc/pfs/pfs.yaml`) can define **multiple mounts**, each 
 
 - **Storage path** - a physical directory on one of your disks (e.g. `/mnt/hdd1/media`). You list these under `storage_paths`. Setting `indexed: true` on a path means PolicyFS will serve its metadata from a local SQLite database - so directory listings and stat calls don't spin up the disk.
 
-- **Routing rule** - maps a glob pattern (e.g. `library/**`) to which storage paths handle reads and writes for matching virtual paths. Rules are evaluated top-to-bottom, first match wins. Every config must end with a catch-all rule (`**`).
+- **Routing rule** - maps a glob pattern (e.g. `library/**`) to which storage paths handle reads and writes for matching virtual paths. For individual paths, rules are evaluated top-to-bottom, first match wins. Every config must end with a catch-all rule (`**`).
 
 - **Maintenance cycle** - three scheduled jobs (`pfs move`, `pfs prune`, `pfs index`) that run on a schedule (typically nightly) to tier files to archive disks, apply deferred changes, and refresh the index. Run as a single `pfs maint` command or via the `pfs-maint@<mount>.timer` systemd unit.
 
@@ -32,7 +32,7 @@ flowchart TB
   B <-->|FUSE protocol| D[pfs daemon]
 
   subgraph P[pfs daemon]
-    R["Router<br/>(routing rules)"]
+    R["Router<br/>File lookup: first matching rule<br/>Listing: union of descendant targets"]
     M["Metadata reads<br/>(indexed=true)"]
     E["Deferred mutations<br/>(indexed=true)"]
     IO["Physical I/O<br/>(open/read/write)"]
@@ -87,17 +87,13 @@ Maintenance jobs are run as CLI subcommands (typically via systemd timers).
 
 ## How reads work
 
-When an application reads a file through the mount, the daemon resolves `read_targets` for that virtual path and tries each storage in config order:
+1. For a file lookup, the first matching rule supplies the ordered `read_targets`.
+2. PolicyFS checks each target until it finds the entry. It looks up indexed metadata in SQLite and checks non-indexed storage on disk.
+3. Opening the file can wake the disk. Reads use the physical file descriptor held by the open handle. The index stores no file contents.
 
-1. Match the routing rule and resolve `read_targets`.
-2. Try each target in order:
-   - If the target storage is **non-indexed**, check the physical filesystem.
-   - If the target storage is **indexed**, query SQLite for metadata (disk stays asleep).
-3. The first hit wins: open the physical file and return a handle.
+## Access outside the mount
 
-- **Non-indexed storage**: the daemon checks the physical filesystem directly.
-- **Indexed storage**: the daemon queries the SQLite index for metadata (size, mtime, mode). The physical disk is not touched until the application actually reads file data bytes.
-- Once a file handle is opened, all subsequent read/write I/O goes directly to the physical file via a cached file descriptor.
+Files remain ordinary files on the backing filesystems. Before retiring the mount, stop writes and apply pending changes with `pfs prune <mount>`. Otherwise, a deleted or renamed file may still appear under its old name on disk. After changing indexed files outside PolicyFS, run `pfs index <mount>` before relying on the mount view.
 
 ## How writes work
 
@@ -182,7 +178,7 @@ Groups are expanded when routing rules and mover jobs are evaluated.
 
 ## Routing rules
 
-Routing rules map virtual paths to storage targets. Rules are evaluated **top-to-bottom, first match wins**.
+Routing rules map virtual paths to storage targets. For individual paths, rules are evaluated **top-to-bottom, first match wins**.
 
 A rule defines:
 

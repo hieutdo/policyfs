@@ -133,7 +133,7 @@ mover:
         min_age: 7d
 ```
 
-Eviction considers all unpinned movies and TV files at least seven days old, oldest first. Each SSD stops at 50% usage or when eligible files run out. Before removing the SSD copy, the mover checks for a regular HDD file at the same relative path with the same size and an equal or newer modification time.
+Eviction considers all unpinned movies and TV files at least seven days old, oldest first. Each SSD stops at or below 50% usage or when eligible files run out. Before removing the SSD copy, the mover checks for a regular HDD file at the same relative path with the same size and an equal or newer modification time (to the second). Eviction does not compare file contents.
 
 **Optional promotion.** To copy files back to SSD, put their relative paths or globs in `/etc/pfs/promote.txt`, one per line. Add the job below to `mover.jobs` only while the list contains at least one entry. Run it with `pfs move media --job promote-pinned`. Unfiltered maintenance runs also include it. Add paths to `pinned.txt` to keep their SSD copies.
 

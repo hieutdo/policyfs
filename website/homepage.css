@@ -862,10 +862,6 @@ body {
     min-height: 112px;
     padding-top: 16px;
   }
-
-  .home-case-action {
-    text-align: right;
-  }
 }
 
 @media (max-width: 620px) {

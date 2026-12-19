@@ -4,6 +4,9 @@ site_url: https://docs.policyfs.org/
 repo_url: https://github.com/hieutdo/policyfs
 repo_name: hieutdo/policyfs
 
+extra:
+  homepage: https://policyfs.org/
+
 theme:
   name: material
   palette:

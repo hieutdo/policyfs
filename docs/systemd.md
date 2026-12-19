@@ -24,7 +24,8 @@ You typically enable either:
 - **The maint timer** (`pfs-maint`) if you want one schedule and a single maintenance window. It runs a batched flow.
 - **Individual timers** (`pfs-index`, `pfs-move`, `pfs-prune`) if you want to stagger work across the day or tune each phase separately.
 
-I recommend starting with **`pfs-maint`** unless you have a reason to separate the phases.
+!!! warning "A maintenance run can skip both prune and index"
+If nothing moves (for example, SSD usage stays below the start threshold), queued deletes still occupy disk space and the index is not refreshed. Use individual timers if these tasks must run independently. Run `pfs prune media` to apply queued changes or `pfs index media` to refresh metadata.
 
 Avoid enabling `pfs-maint@<mount>.timer` at the same time as the individual timers.
 

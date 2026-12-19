@@ -16,7 +16,7 @@ mkdir -p "${out_dir}"
 
 # Build MkDocs into /v1.
 python_bin="${PYTHON_BIN:-python3}"
-"${python_bin}" -m mkdocs build -f "${root_dir}/mkdocs.yml" -d "${out_dir}/v1"
+"${python_bin}" -m mkdocs build --strict -f "${root_dir}/mkdocs.yml" -d "${out_dir}/v1"
 
 # Add root redirect for the docs domain.
 cp "${root_dir}/docsroot/index.html" "${out_dir}/index.html"

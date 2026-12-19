@@ -150,7 +150,7 @@ storage_groups:
 
 ### `routing_rules`
 
-List of routing rules evaluated top-to-bottom. First match wins.
+For individual paths, the first matching rule wins. [Directory listings](concepts.md#directory-listings) combine targets across rules.
 
 | Field             | Type   | Required | Default       | Description                                                     |
 | ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------- |
@@ -218,20 +218,20 @@ Each job under `mover.jobs[]`:
 | `delete_empty_dir` | bool   | `true`  | Remove empty parent directories after moving or evicting.                                                                                                  |
 | `verify`           | bool   | `false` | Re-read the destination file after copying to verify integrity (ignored in `mode: evict`).                                                                 |
 
-**`mode: evict` semantics:** In eviction mode, the mover acts as a cache demoter. For each candidate
-on the source storage, it verifies that an identical replica (regular file with matching size and
-destination `mtime >= source mtime`) already exists on at least one eligible destination storage. If
-verified, the source copy is deleted without re-copying any data (zero-copy eviction). If no safe
-replica exists on any destination, the candidate is skipped and the source file is kept.
+**Zero-copy eviction (`mode: evict`)** removes the source copy without copying data when at least one
+eligible destination has a regular file at the same relative path with the same size and an equal or
+newer modification time (to the second). Otherwise, the source stays in place.
+
+Eviction does not compare contents or checksums. Files with different contents can pass these checks.
 
 #### `trigger`
 
-| Field             | Type   | Default | Description                                                      |
-| ----------------- | ------ | ------- | ---------------------------------------------------------------- |
-| `type`            | string | -       | Trigger type: `usage` or `manual`.                               |
-| `threshold_start` | int    | `80`    | Start moving when any source storage usage exceeds this percent. |
-| `threshold_stop`  | int    | `70`    | Stop moving when source storage usage drops below this percent.  |
-| `allowed_window`  | object | -       | Optional time window restriction (only valid for `type: usage`). |
+| Field             | Type   | Default | Description                                                               |
+| ----------------- | ------ | ------- | ------------------------------------------------------------------------- |
+| `type`            | string | -       | Trigger type: `usage` or `manual`.                                        |
+| `threshold_start` | int    | `80`    | Start moving when a source storage usage reaches or exceeds this percent. |
+| `threshold_stop`  | int    | `70`    | Stop moving when source storage usage falls to or below this percent.     |
+| `allowed_window`  | object | -       | Optional time window restriction (only valid for `type: usage`).          |
 
 #### `trigger.allowed_window`
 

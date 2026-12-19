@@ -156,7 +156,7 @@
         <div class="container">
           <div>
             <h1>PolicyFS combines multiple disks into one mount</h1>
-            <p class="hero-sub">Path rules choose where new files go. An optional index serves directory listings for archive disks on Linux.</p>
+            <p class="hero-sub">Control where new files go with path-based rules. Optional metadata indexing reduces archive disk wakeups on Linux.</p>
             <div class="hero-ctas">
               <a href="https://docs.policyfs.org/getting-started/" class="btn-primary">Get started</a>
               <a href="/use-cases.html" class="btn-secondary">See use cases</a>
@@ -278,18 +278,22 @@
 
       <section class="home-section use-cases">
         <div class="container home-section-grid">
-          <h2 class="section-title">For mostly static libraries and archives</h2>
+          <div>
+            <h2 class="section-title">Storage setups</h2>
+            <p>Files stay accessible on the underlying disks, even without PolicyFS.</p>
+          </div>
           <div class="home-rows">
             <div>
-              <h3>Media libraries</h3>
-              <p>Grow storage without changing library paths.</p>
+              <h3><a class="home-text-link" href="https://docs.policyfs.org/use-cases/#simple-disk-pooling">Simple disk pooling</a></h3>
+              <p>Combine disks without indexing or moving files.</p>
             </div>
             <div>
-              <h3>NVR and CCTV retention</h3>
-              <p>Record to an SSD and move older footage to an HDD.</p>
+              <h3><a class="home-text-link" href="https://docs.policyfs.org/use-cases/#media-library">SSD to HDD tiering</a></h3>
+              <p>Write to SSD and move older files to HDD.</p>
             </div>
-            <div class="home-case-action">
-              <a class="home-text-link" href="https://docs.policyfs.org/use-cases/">See configuration examples</a>
+            <div>
+              <h3><a class="home-text-link" href="https://docs.policyfs.org/use-cases/#advanced-mirrored-ssd-cache-and-pin-lists">Mirrored SSD cache</a></h3>
+              <p>Copy files to HDD on a schedule. Pin selected files on SSD and reclaim space from the rest.</p>
             </div>
           </div>
         </div>

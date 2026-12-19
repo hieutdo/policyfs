@@ -179,7 +179,7 @@
                 <span>Read listings and attributes from the backing disk</span>
               </div>
             </div>
-            <figcaption>The first matching rule determines which disks PolicyFS can use. Directory listings combine entries from those disks. Reading a file accesses the disk that stores it.</figcaption>
+            <figcaption>File lookups use the first matching rule. Directory listings combine read targets from every rule that could match a path below the directory. Opening a file can wake its disk.</figcaption>
           </figure>
         </div>
       </section>
@@ -310,7 +310,7 @@
                   <h3>Transfer and eviction</h3>
                   <dl>
                     <div><dt>Move or mirror</dt><dd>Copies to <code>first_found</code>, <code>most_free</code> or <code>least_free</code> targets; set <code>delete_source: false</code> with <code>skip_if_exists_any</code> to mirror.</dd></div>
-                    <div><dt>Zero-copy <code>mode: evict</code></dt><dd>Checks the replica’s path, size and modification time before removing the source copy.</dd></div>
+                    <div><dt>Zero-copy <code>mode: evict</code></dt><dd>Requires a regular file at the same relative path with matching size and equal or newer modification time. Contents are not compared.</dd></div>
                   </dl>
                 </div>
               </div>

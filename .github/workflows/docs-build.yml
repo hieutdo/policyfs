@@ -7,7 +7,9 @@ on:
       - 'docsroot/**'
       - 'mkdocs.yml'
       - 'scripts/build_docs.sh'
-      - 'docs/requirements.txt'
+      - 'website/**'
+      - 'scripts/check_links.py'
+      - '.github/workflows/docs-build.yml'
 
 jobs:
   build:
@@ -26,3 +28,6 @@ jobs:
 
       - name: build
         run: bash scripts/build_docs.sh
+
+      - name: check website and documentation links
+        run: python scripts/check_links.py public

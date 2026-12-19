@@ -51,7 +51,7 @@ for f in "${files[@]}"; do
     *.md)
       md_files+=("$f")
       ;;
-    *.sh | scripts/* | .githooks/*)
+    *.sh | .githooks/*)
       sh_files+=("$f")
       ;;
   esac

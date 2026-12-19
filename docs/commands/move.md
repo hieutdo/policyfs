@@ -2,7 +2,7 @@
 
 Move files between storage paths based on the mount's [mover configuration](../config.md#mover).
 
-This command evaluates mover jobs, discovers candidates from source storages, and either moves them to destination storages (`mode: move`) or evicts cached copies after verifying a safe replica exists on destination storages (`mode: evict`). It is typically scheduled via systemd timers.
+This command evaluates mover jobs, discovers candidates from source storages, and either moves them to destination storages (`mode: move`) or evicts cached copies when a destination file passes the [metadata checks](../config.md#mover) (`mode: evict`). It is typically scheduled via systemd timers.
 
 ## Usage
 
@@ -28,8 +28,8 @@ pfs move <mount> [flags]
 Each mover job has a trigger that controls when it runs:
 
 **Usage trigger** (`type: usage`):
-The job runs only when disk usage on any source storage exceeds `threshold_start` (default 80%).
-Moving stops when usage drops below `threshold_stop` (default 70%).
+Each source starts at or above `threshold_start` (default 80%).
+Moving stops on that source at or below `threshold_stop` (default 70%).
 
 **Allowed window**:
 When `allowed_window` is configured, the job only starts during the specified time window.

@@ -245,7 +245,7 @@
                   </thead>
                   <tbody role="rowgroup">
                     <tr role="row"><th scope="row" role="rowheader"><code>mirror-to-hdd</code></th><td role="cell"><code>delete_source: false</code>, <code>skip_if_exists_any: true</code></td><td role="cell">Copies new SSD files to HDD once while keeping the SSD copy.</td></tr>
-                    <tr role="row"><th scope="row" role="rowheader"><code>evict-ssd-cache</code></th><td role="cell"><code>mode: evict</code>, <code>ignore_file: pinned.txt</code></td><td role="cell">Checks the HDD copy, then removes eligible SSD copies oldest first until usage falls to 50% or candidates run out.</td></tr>
+                    <tr role="row"><th scope="row" role="rowheader"><code>evict-ssd-cache</code></th><td role="cell"><code>mode: evict</code>, <code>ignore_file: pinned.txt</code></td><td role="cell">Checks HDD file metadata only. Removes eligible SSD copies oldest first until usage reaches 50% or less, or candidates run out.</td></tr>
                     <tr role="row"><th scope="row" role="rowheader"><code>promote-pinned</code></th><td role="cell"><code>include_file: promote.txt</code></td><td role="cell">Optional. Add this job when the list contains archive paths to copy back to SSD.</td></tr>
                   </tbody>
                 </table>
@@ -375,7 +375,7 @@
                 <dd>Rescans indexed disks touched by maintenance.</dd>
               </div>
             </dl>
-            <p>Schedule <code>pfs maint</code> for the full pipeline or run jobs on separate <a href="https://docs.policyfs.org/systemd/#timer-schedules">systemd timers</a>. See <a href="/how-it-works.html#maint">how maintenance runs</a>.</p>
+            <p>If nothing moves, <code>pfs maint</code> skips prune and index. To run them independently, use separate <a href="https://docs.policyfs.org/systemd/#timer-schedules">systemd timers</a>. See <a href="/how-it-works.html#maint">how maintenance runs</a>.</p>
           </div>
         </div>
       </section>

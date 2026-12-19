@@ -2,16 +2,16 @@
 
 Run mover, prune, and index for a mount in a single `job.lock` session.
 
-This command batches maintenance work to reduce disk wake-ups. It is the recommended way to schedule maintenance via systemd timers.
+This command batches maintenance work to reduce disk wake-ups. Use [separate timers](../systemd.md#timer-schedules) if prune or index must run independently.
 
 ## Execution order
 
 1. **Move** - run mover jobs (same as `pfs move`).
 2. **Prune** - apply deferred mutations (same as `pfs prune`). Skipped if the mover did no work.
-3. **Index** - re-index touched storages (same as `pfs index`). Skipped if the mover did no work.
+3. **Index** - by default, re-index indexed storage touched by move or prune. Skipped if the mover did no work.
 
 !!! note "Prune and index are skipped when the mover finds nothing to do"
-If the mover's trigger conditions are not met (e.g. SSD usage is below `threshold_start`) or no files match the job conditions, the mover exits early and prune and index phases are skipped. If you have pending deferred events (from deletes/renames on indexed storage) but don't want to trigger the mover, run `pfs prune <mount>` directly.
+If usage stays below the start threshold or no files qualify, even `--index=all` skips the scan. Run `pfs prune <mount>` to apply queued changes and `pfs index <mount>` to refresh indexed metadata independently.
 
 ## Usage
 
@@ -31,11 +31,11 @@ pfs maint <mount> [flags]
 
 ## Index modes
 
-| Mode    | Behavior                                                                                         |
-| ------- | ------------------------------------------------------------------------------------------------ |
-| `touch` | Re-index only indexed storages that were touched during the move phase. This is the **default**. |
-| `all`   | Re-index all indexed storages regardless of whether they were touched.                           |
-| `off`   | Skip the index phase entirely.                                                                   |
+| Mode    | Behavior                                                                         |
+| ------- | -------------------------------------------------------------------------------- |
+| `touch` | Re-index only indexed storage touched by move or prune. This is the **default**. |
+| `all`   | Re-index all indexed storages regardless of whether they were touched.           |
+| `off`   | Skip the index phase entirely.                                                   |
 
 ## Exit codes
 
