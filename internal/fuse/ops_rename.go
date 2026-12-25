@@ -57,16 +57,17 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
 	srcTarget := router.Target{}
 	srcPhysicalPath := ""
 	srcWasIndexed := false
+	srcIsDir := false
 	srcSt := syscall.Stat_t{}
 	haveSrcSt := false
+	srcReadTargets, err := rt.ResolveReadTargets(oldVirtualPath)
+	if err != nil {
+		return toErrno(err)
+	}
 	{
-		targets, err := rt.ResolveReadTargets(oldVirtualPath)
-		if err != nil {
-			return toErrno(err)
-		}
 		log.Debug().Str("op", "rename").Str("old_path", oldVirtualPath).Msg("rename resolved source targets")
 		found := false
-		for _, t := range targets {
+		for _, t := range srcReadTargets {
 			log.Debug().Str("op", "rename").Str("old_path", oldVirtualPath).Str("storage_id", t.ID).Bool("indexed", t.Indexed).Msg("rename scanning source target")
 			if !t.Indexed {
 				p := filepath.Join(t.Root, oldVirtualPath)
@@ -82,6 +83,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
 				srcPhysicalPath = p
 				srcWasIndexed = false
 				srcSt = st
+				srcIsDir = st.Mode&syscall.S_IFMT == syscall.S_IFDIR
 				haveSrcSt = true
 				found = true
 				break
@@ -91,11 +93,12 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
 				log.Error().Str("op", "rename").Str("path", oldVirtualPath).Str("storage_id", t.ID).Msg("failed to rename: db is nil for indexed target")
 				return syscall.EIO
 			}
-			_, ok, err := n.db.GetEffectiveFile(ctx, t.ID, oldVirtualPath)
+			entry, ok, err := n.db.GetEffectiveFile(ctx, t.ID, oldVirtualPath)
 			if err != nil {
 				return toErrno(fmt.Errorf("failed to lookup indexed source: %w", err))
 			}
 			if ok {
+				srcIsDir = entry.IsDir
 				srcTarget = t
 				srcWasIndexed = true
 				log.Debug().Str("op", "rename").Str("old_path", oldVirtualPath).Str("storage_id", t.ID).Msg("rename resolved indexed source file")
@@ -108,6 +111,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
 				return toErrno(fmt.Errorf("failed to lookup indexed source dir: %w", err))
 			}
 			if dirOK {
+				srcIsDir = true
 				srcTarget = t
 				srcWasIndexed = true
 				log.Debug().Str("op", "rename").Str("old_path", oldVirtualPath).Str("storage_id", t.ID).Msg("rename resolved indexed source directory")
@@ -129,6 +133,31 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
 	newVirtualPath, errno := joinVirtualPath(newParentVirtualPath, newName)
 	if errno != 0 {
 		return errno
+	}
+
+	// A single rename can only update one storage. Check all read and list
+	// targets before changing the index, event log or physical files.
+	if srcIsDir && oldVirtualPath != newVirtualPath {
+		listTargets, err := rt.ResolveListTargets(oldVirtualPath)
+		if err != nil {
+			return toErrno(err)
+		}
+		req := metadataRequest{op: "rename", readPhysical: lstatMetadata}
+		seen := map[string]struct{}{srcTarget.ID: {}}
+		other, seen, errno := resolveLookupPathInTargets(ctx, srcReadTargets, n.db, log, oldVirtualPath, req, false, seen)
+		if errno != 0 {
+			return errno
+		}
+		if other == nil {
+			other, _, errno = resolveLookupPathInTargets(ctx, listTargets, n.db, log, oldVirtualPath, req, false, seen)
+			if errno != 0 {
+				return errno
+			}
+		}
+		if other != nil {
+			log.Debug().Str("op", "rename").Str("old_path", oldVirtualPath).Str("storage_id", srcTarget.ID).Str("other_storage_id", other.targetID).Msg("cannot rename merged directory")
+			return syscall.ENOTSUP
+		}
 	}
 
 	if !srcWasIndexed && callerOK {

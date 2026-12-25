@@ -430,6 +430,67 @@ func TestFinalizeRename_shouldOverwriteTargetWhenRenamePathNotVisible(t *testing
 	require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
+// TestRenamePath_andFinalizeRename_shouldPreserveUnicodeAndWildcardSubtree verifies multi-byte
+// UTF-8 and LIKE-special characters in directory prefixes rewrite subtree paths accurately.
+func TestRenamePath_andFinalizeRename_shouldPreserveUnicodeAndWildcardSubtree(t *testing.T) {
+	db := mustOpenTestDB(t)
+	ctx := context.Background()
+
+	oldDir := "indexed-ops/Đĩa 🎥/100%_été"
+	newDir := "indexed-ops/Đĩa 🎥/新"
+	mustInsertEntry(t, db, "hdd1", "indexed-ops", true, 0)
+	mustInsertEntry(t, db, "hdd1", "indexed-ops/Đĩa 🎥", true, 0)
+	mustInsertEntry(t, db, "hdd1", oldDir, true, 0)
+	mustInsertEntry(t, db, "hdd1", oldDir+"/season", true, 0)
+	mustInsertEntry(t, db, "hdd1", oldDir+"/season/片.txt", false, 0)
+
+	updated, err := db.RenamePath(ctx, "hdd1", oldDir, newDir)
+	require.NoError(t, err)
+	require.True(t, updated)
+
+	p, rp, pd, n, _ := mustGetRow(t, db, "hdd1", newDir+"/season/片.txt")
+	require.Equal(t, newDir+"/season/片.txt", p)
+	require.Equal(t, oldDir+"/season/片.txt", rp)
+	require.Equal(t, newDir+"/season", pd)
+	require.Equal(t, "片.txt", n)
+
+	require.NoError(t, db.FinalizeRename(ctx, "hdd1", oldDir, newDir))
+
+	p, rp, pd, n, _ = mustGetRow(t, db, "hdd1", newDir+"/season/片.txt")
+	require.Equal(t, newDir+"/season/片.txt", p)
+	require.Equal(t, newDir+"/season/片.txt", rp)
+	require.Equal(t, newDir+"/season", pd)
+	require.Equal(t, "片.txt", n)
+}
+
+// TestRenamePath_andFinalizeRename_shouldBeCaseSensitiveOnSubtree verifies renaming a directory
+// does not rewrite sibling directories that differ only in ASCII case.
+func TestRenamePath_andFinalizeRename_shouldBeCaseSensitiveOnSubtree(t *testing.T) {
+	db := mustOpenTestDB(t)
+	ctx := context.Background()
+
+	mustInsertEntry(t, db, "hdd1", "dir", true, 0)
+	mustInsertEntry(t, db, "hdd1", "dir/foo", true, 0)
+	mustInsertEntry(t, db, "hdd1", "dir/foo/a.txt", false, 0)
+	mustInsertEntry(t, db, "hdd1", "dir/FOO", true, 0)
+	mustInsertEntry(t, db, "hdd1", "dir/FOO/b.txt", false, 0)
+
+	updated, err := db.RenamePath(ctx, "hdd1", "dir/foo", "dir/bar")
+	require.NoError(t, err)
+	require.True(t, updated)
+	require.NoError(t, db.FinalizeRename(ctx, "hdd1", "dir/foo", "dir/bar"))
+
+	p, rp, pd, _, _ := mustGetRow(t, db, "hdd1", "dir/bar/a.txt")
+	require.Equal(t, "dir/bar/a.txt", p)
+	require.Equal(t, "dir/bar/a.txt", rp)
+	require.Equal(t, "dir/bar", pd)
+
+	p, rp, pd, _, _ = mustGetRow(t, db, "hdd1", "dir/FOO/b.txt")
+	require.Equal(t, "dir/FOO/b.txt", p)
+	require.Equal(t, "dir/FOO/b.txt", rp)
+	require.Equal(t, "dir/FOO", pd)
+}
+
 // TestUpsertFile_shouldCreateDirChain verifies UpsertFile creates parent directory rows so the file is visible.
 func TestUpsertFile_shouldCreateDirChain(t *testing.T) {
 	db := mustOpenTestDB(t)
@@ -534,5 +595,30 @@ func TestUpsertFile_shouldInheritGroupWriteAndSetgidForNewSyntheticParentDirs(t 
 		require.Equal(t, uint32(syscall.S_IFDIR|syscall.S_ISGID|0o775), dirRow.Mode, "expected synthetic dir mode for %s", p)
 		require.Equal(t, uint32(11000), dirRow.UID)
 		require.Equal(t, uint32(11000), dirRow.GID)
+	}
+}
+
+// TestFinalizeDelete_caseSibling keeps unrelated pending deletes intact.
+func TestFinalizeDelete_caseSibling(t *testing.T) {
+	db := mustOpenTestDB(t)
+	mustInsertEntry(t, db, "hdd1", "a%_", true, 1)
+	mustInsertEntry(t, db, "hdd1", "A%_/child", false, 1)
+	require.NoError(t, db.FinalizeDelete(context.Background(), "hdd1", "a%_", true))
+	_, _, _, _, deleted := mustGetRow(t, db, "hdd1", "A%_/child")
+	require.Equal(t, 1, deleted)
+}
+
+// TestFinalizeRename_replayFile preserves a completed file rename.
+func TestFinalizeRename_replayFile(t *testing.T) {
+	db := mustOpenTestDB(t)
+	ctx := context.Background()
+	mustInsertEntry(t, db, "hdd1", "old", false, 0)
+	ok, err := db.RenamePath(ctx, "hdd1", "old", "new")
+	require.NoError(t, err)
+	require.True(t, ok)
+	for range 2 {
+		require.NoError(t, db.FinalizeRename(ctx, "hdd1", "old", "new"))
+		_, real, _, _, _ := mustGetRow(t, db, "hdd1", "new")
+		require.Equal(t, "new", real)
 	}
 }

@@ -767,3 +767,37 @@ func TestFUSE_Unlink_indexed_shouldNotSucceedWhenEventlogAppendFails(t *testing.
 		require.FileExists(t, env.StoragePath("hdd1", rel))
 	})
 }
+
+// TestIndexed_replayRename simulates a crash before prune saves its offset.
+func TestIndexed_replayRename(t *testing.T) {
+	withMountedFS(t, createIndexedCfg(), func(env *MountedFS) {
+		env.MustCreateFileInStoragePath(t, []byte("keep"), "hdd1", "old/child")
+		mustRunPFS(t, env, "index", env.MountName)
+		env.MustRenameFileInMountPoint(t, "old", "new")
+		events := filepath.Join(env.StateDir, env.MountName, "events.ndjson")
+		pending, err := os.ReadFile(events)
+		require.NoError(t, err)
+		require.NotEmpty(t, pending)
+		mustRunPFS(t, env, "prune", env.MountName)
+		require.NoError(t, os.WriteFile(events, pending, 0o600))
+		mustRunPFS(t, env, "prune", env.MountName)
+		db := openIndexDB(t, env)
+		var count int
+		require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM files WHERE storage_id='hdd1' AND path IN ('new','new/child') AND real_path=path AND deleted=0").Scan(&count))
+		require.Equal(t, 2, count)
+		require.Equal(t, []byte("keep"), env.MustReadFileInMountPoint(t, "new/child"))
+	})
+}
+
+// TestIndexed_deleteCase preserves a case-distinct sibling through prune.
+func TestIndexed_deleteCase(t *testing.T) {
+	withMountedFS(t, createIndexedCfg(), func(env *MountedFS) {
+		env.MustCreateFileInStoragePath(t, []byte("keep"), "hdd1", "FOO/child")
+		require.NoError(t, os.MkdirAll(env.StoragePath("hdd1", "foo"), 0o755))
+		mustRunPFS(t, env, "index", env.MountName)
+		env.MustRemoveFileInMountPoint(t, "foo")
+		require.True(t, env.FileExistsInMountPoint("FOO/child"))
+		mustRunPFS(t, env, "prune", env.MountName)
+		require.Equal(t, []byte("keep"), env.MustReadFileInMountPoint(t, "FOO/child"))
+	})
+}

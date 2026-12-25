@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"os"
+	"syscall"
 	"testing"
 	"time"
 
@@ -385,4 +386,55 @@ func TestIndexed_readRenamedFile_shouldUseRealPath(t *testing.T) {
 		_, err := env.ReadFileInMountPoint(oldRel)
 		require.Error(t, err)
 	})
+}
+
+// TestIndexed_rename_unicode checks both virtual and physical subtree prefixes.
+func TestIndexed_rename_unicode(t *testing.T) {
+	withMountedFS(t, createIndexedCfg(), func(env *MountedFS) {
+		oldDir, newDir := "indexed-ops/Đĩa 🎥/été", "indexed-ops/Đĩa 🎥/新"
+		child := "/season/片.txt"
+		data := []byte("content")
+		env.MustCreateFileInStoragePath(t, data, "hdd1", oldDir+child)
+		mustRunPFS(t, env, "index", env.MountName)
+		env.MustRenameFileInMountPoint(t, oldDir, newDir)
+		require.False(t, env.FileExistsInMountPoint(oldDir+child))
+		require.Equal(t, data, env.MustReadFileInMountPoint(t, newDir+child))
+		require.FileExists(t, env.StoragePath("hdd1", oldDir+child))
+		waitForEventsFile(t, env, 2*time.Second)
+		mustRunPFS(t, env, "prune", env.MountName)
+		require.FileExists(t, env.StoragePath("hdd1", newDir+child))
+		db := openIndexDB(t, env)
+		var real, parent string
+		require.NoError(t, db.QueryRow("SELECT real_path, parent_dir FROM files WHERE storage_id = ? AND path = ?", "hdd1", newDir+child).Scan(&real, &parent))
+		require.Equal(t, newDir+child, real)
+		require.Equal(t, newDir+"/season", parent)
+	})
+}
+
+// TestIndexed_rename_merged exercises a directory whose children live on two targets.
+func TestIndexed_rename_merged(t *testing.T) {
+	for _, indexed := range []bool{true, false} {
+		cfg := createIndexedCfg()
+		cfg.Storages[0].Indexed = indexed
+		label := "mixed"
+		if indexed {
+			label = "both indexed"
+		}
+		t.Run(label, func(t *testing.T) {
+			withMountedFS(t, cfg, func(env *MountedFS) {
+				env.MustCreateFileInStoragePath(t, []byte("video"), "hdd1", "old/video")
+				env.MustCreateFileInStoragePath(t, []byte("sub"), "ssd1", "old/sub")
+				mustRunPFS(t, env, "index", env.MountName)
+				require.True(t, env.FileExistsInMountPoint("old/video"))
+				require.True(t, env.FileExistsInMountPoint("old/sub"))
+				err := os.Rename(env.MountPoint+"/old", env.MountPoint+"/new")
+				require.ErrorIs(t, err, syscall.ENOTSUP)
+				require.False(t, env.FileExistsInMountPoint("new"))
+				require.True(t, env.FileExistsInMountPoint("old/video"))
+				require.True(t, env.FileExistsInMountPoint("old/sub"))
+				require.FileExists(t, env.StoragePath("hdd1", "old/video"))
+				require.FileExists(t, env.StoragePath("ssd1", "old/sub"))
+			})
+		})
+	}
 }

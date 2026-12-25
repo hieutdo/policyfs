@@ -12,13 +12,11 @@ import (
 	"github.com/hieutdo/policyfs/internal/errkind"
 )
 
-// escapeLIKE escapes SQL LIKE metacharacters (%, _) in a path so it can be
-// safely used in a LIKE pattern with the default escape character '\'.
-func escapeLIKE(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
-	return s
+// subtreePrefixBounds returns half-open [lo, hi) bounds matching paths under p+"/".
+// SQLite compares TEXT with BINARY collation, so '/' (0x2F) < '0' (0x30) gives
+// an exact, case-sensitive prefix match without LIKE wildcard or case-folding issues.
+func subtreePrefixBounds(p string) (string, string) {
+	return p + "/", p + "0"
 }
 
 // NormalizeVirtualPath converts a user-provided virtual path into a stable DB key.
@@ -421,9 +419,9 @@ func (d *DB) MarkDeleted(ctx context.Context, storageID string, p string, isDir 
 		}
 	}
 
-	q := `UPDATE files SET deleted = 1 WHERE storage_id = ? AND (path = ? OR path LIKE ? ESCAPE '\') AND deleted != 1;`
-	like := escapeLIKE(p) + "/%"
-	if _, err := tx.ExecContext(ctx, q, storageID, p, like); err != nil {
+	lo, hi := subtreePrefixBounds(p)
+	q := `UPDATE files SET deleted = 1 WHERE storage_id = ? AND (path = ? OR (path >= ? AND path < ?)) AND deleted != 1;`
+	if _, err := tx.ExecContext(ctx, q, storageID, p, lo, hi); err != nil {
 		return false, fmt.Errorf("failed to mark deleted: %w", err)
 	}
 
@@ -483,8 +481,11 @@ func (d *DB) RenamePath(ctx context.Context, storageID string, oldPath string, n
 		}
 	}
 
+	newSubLo, newSubHi := subtreePrefixBounds(newPath)
+	oldSubLo, oldSubHi := subtreePrefixBounds(oldPath)
+
 	if oldIsDir {
-		pending := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE storage_id = ? AND deleted = 1 AND (path = ? OR path LIKE ? ESCAPE '\') LIMIT 1;`, storageID, newPath, escapeLIKE(newPath)+"/%")
+		pending := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE storage_id = ? AND deleted = 1 AND (path = ? OR (path >= ? AND path < ?)) LIMIT 1;`, storageID, newPath, newSubLo, newSubHi)
 		var one int
 		if err := pending.Scan(&one); err == nil {
 			return false, syscall.EBUSY
@@ -536,7 +537,7 @@ func (d *DB) RenamePath(ctx context.Context, storageID string, oldPath string, n
 	}
 
 	if oldIsDir {
-		child := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE storage_id = ? AND path LIKE ? ESCAPE '\' AND deleted = 0 LIMIT 1;`, storageID, escapeLIKE(newPath)+"/%")
+		child := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE storage_id = ? AND path >= ? AND path < ? AND deleted = 0 LIMIT 1;`, storageID, newSubLo, newSubHi)
 		var one int
 		if err := child.Scan(&one); err == nil {
 			return false, syscall.ENOTEMPTY
@@ -546,7 +547,7 @@ func (d *DB) RenamePath(ctx context.Context, storageID string, oldPath string, n
 	}
 
 	if oldIsDir {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE storage_id = ? AND (path = ? OR path LIKE ? ESCAPE '\') AND deleted = 2;`, storageID, newPath, escapeLIKE(newPath)+"/%"); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE storage_id = ? AND (path = ? OR (path >= ? AND path < ?)) AND deleted = 2;`, storageID, newPath, newSubLo, newSubHi); err != nil {
 			return false, fmt.Errorf("failed to clear tombstone conflicts: %w", err)
 		}
 	} else {
@@ -580,22 +581,22 @@ WHERE storage_id = ? AND path = ?;`,
 			ctx,
 			`UPDATE files
 SET real_path = path
-WHERE storage_id = ? AND path LIKE ? ESCAPE '\' AND (real_path = path OR real_path = '');`,
-			storageID, escapeLIKE(oldPath)+"/%",
+WHERE storage_id = ? AND path >= ? AND path < ? AND (real_path = path OR real_path = '');`,
+			storageID, oldSubLo, oldSubHi,
 		); err != nil {
 			return false, fmt.Errorf("failed to set subtree pending real_path: %w", err)
 		}
 
-		oldLen := len(oldPath)
-		start := oldLen + 1
+		// SQLite substr on BLOB counts bytes, matching Go path lengths.
+		start := len(oldPath) + 1
 		if _, err := tx.ExecContext(
 			ctx,
 			`UPDATE files
 SET
-    path = ? || substr(path, ?),
-    parent_dir = ? || substr(parent_dir, ?)
-WHERE storage_id = ? AND path LIKE ? ESCAPE '\';`,
-			newPath, start, newPath, start, storageID, escapeLIKE(oldPath)+"/%",
+    path = ? || substr(CAST(path AS BLOB), ?),
+    parent_dir = ? || substr(CAST(parent_dir AS BLOB), ?)
+WHERE storage_id = ? AND path >= ? AND path < ?;`,
+			newPath, start, newPath, start, storageID, oldSubLo, oldSubHi,
 		); err != nil {
 			return false, fmt.Errorf("failed to update subtree paths: %w", err)
 		}
@@ -692,8 +693,9 @@ func (d *DB) FinalizeDelete(ctx context.Context, storageID string, p string, isD
 	q := `DELETE FROM files WHERE storage_id = ? AND path = ? AND deleted = 1;`
 	args := []any{storageID, p}
 	if isDir {
-		q = `DELETE FROM files WHERE storage_id = ? AND (path = ? OR path LIKE ? ESCAPE '\') AND deleted = 1;`
-		args = []any{storageID, p, escapeLIKE(p) + "/%"}
+		lo, hi := subtreePrefixBounds(p)
+		q = `DELETE FROM files WHERE storage_id = ? AND (path = ? OR (path >= ? AND path < ?)) AND deleted = 1;`
+		args = []any{storageID, p, lo, hi}
 	}
 	if _, err := d.sqlDB.ExecContext(ctx, q, args...); err != nil {
 		return fmt.Errorf("failed to finalize delete: %w", err)
@@ -730,85 +732,85 @@ func (d *DB) FinalizeRename(ctx context.Context, storageID string, oldPath strin
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	oldLen := len(oldPath)
-	start := oldLen + 1
-
-	// Phase 1: ensure virtual paths are at newPath.
-	// Idempotent: if RenamePath already committed, WHERE path = oldPath won't match.
-
-	// 1a. Preserve real_path for the root entry before moving path.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE files SET real_path = path
+	// SQLite substr on BLOB counts bytes, matching Go path lengths.
+	start := len(oldPath) + 1
+	oldSubLo, oldSubHi := subtreePrefixBounds(oldPath)
+	// Only repair virtual paths if the original entry still occupies the source.
+	// After a committed rename or an offset replay, the destination belongs
+	// to the caller. Clearing it would discard the already finalized subtree.
+	var repair bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM files WHERE storage_id=? AND path=? AND (real_path=path OR real_path=''))`,
+		storageID, oldPath).Scan(&repair); err != nil {
+		return fmt.Errorf("failed to check rename source: %w", err)
+	}
+	if repair {
+		newSubLo, newSubHi := subtreePrefixBounds(newPath)
+		// 1a. Preserve real_path for the root entry before moving path.
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE files SET real_path = path
 		 WHERE storage_id = ? AND path = ? AND (real_path = path OR real_path = '');`,
-		storageID, oldPath,
-	); err != nil {
-		return fmt.Errorf("failed to preserve real_path: %w", err)
-	}
+			storageID, oldPath,
+		); err != nil {
+			return fmt.Errorf("failed to preserve real_path: %w", err)
+		}
 
-	// 1b. Remove any existing overwrite target at the destination. RenamePath normally
-	// deletes it, but if that commit isn't visible we must clear it to avoid a UNIQUE violation.
-	// We identify the overwrite target by (real_path = path OR real_path = '') - a row that was
-	// never itself renamed. The source row (if RenamePath committed) has real_path != path and
-	// is left untouched.
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM files WHERE storage_id = ? AND path = ? AND (real_path = path OR real_path = '');`,
-		storageID, newPath,
-	); err != nil {
-		return fmt.Errorf("failed to clear overwrite target: %w", err)
-	}
-	// Also clear destination subtree for directory overwrites.
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM files WHERE storage_id = ? AND path LIKE ? ESCAPE '\' AND (real_path = path OR real_path = '');`,
-		storageID, escapeLIKE(newPath)+"/%",
-	); err != nil {
-		return fmt.Errorf("failed to clear overwrite subtree: %w", err)
-	}
+		// 1b. Remove any existing overwrite target at the destination. RenamePath normally
+		// deletes it, but if that commit isn't visible we must clear it to avoid a UNIQUE violation.
+		// We identify the overwrite target by (real_path = path OR real_path = '') - a row that was
+		// never itself renamed. The source row (if RenamePath committed) has real_path != path and
+		// is left untouched.
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM files WHERE storage_id = ? AND path = ? AND (real_path = path OR real_path = '');`,
+			storageID, newPath,
+		); err != nil {
+			return fmt.Errorf("failed to clear overwrite target: %w", err)
+		}
+		// Also clear destination subtree for directory overwrites.
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM files WHERE storage_id = ? AND path >= ? AND path < ? AND (real_path = path OR real_path = '');`,
+			storageID, newSubLo, newSubHi,
+		); err != nil {
+			return fmt.Errorf("failed to clear overwrite subtree: %w", err)
+		}
 
-	// 1c. Move root entry path.
-	newParent, newName := splitParentName(newPath)
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE files SET path = ?, parent_dir = ?, name = ?
+		// 1c. Move root entry path.
+		newParent, newName := splitParentName(newPath)
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE files SET path = ?, parent_dir = ?, name = ?
 		 WHERE storage_id = ? AND path = ?;`,
-		newPath, newParent, newName, storageID, oldPath,
-	); err != nil {
-		return fmt.Errorf("failed to finalize rename path: %w", err)
-	}
+			newPath, newParent, newName, storageID, oldPath,
+		); err != nil {
+			return fmt.Errorf("failed to finalize rename path: %w", err)
+		}
 
-	// 1d. Directory subtree: preserve real_path, then rewrite path/parent_dir.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE files SET real_path = path
-		 WHERE storage_id = ? AND path LIKE ? ESCAPE '\' AND (real_path = path OR real_path = '');`,
-		storageID, escapeLIKE(oldPath)+"/%",
-	); err != nil {
-		return fmt.Errorf("failed to preserve subtree real_path: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE files SET
-		     path = ? || substr(path, ?),
-		     parent_dir = ? || substr(parent_dir, ?)
-		 WHERE storage_id = ? AND path LIKE ? ESCAPE '\';`,
-		newPath, start, newPath, start, storageID, escapeLIKE(oldPath)+"/%",
-	); err != nil {
-		return fmt.Errorf("failed to finalize subtree paths: %w", err)
-	}
+		// 1d. Directory subtree: preserve real_path, then rewrite path/parent_dir.
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE files SET real_path = path
+		 WHERE storage_id = ? AND path >= ? AND path < ? AND (real_path = path OR real_path = '');`,
+			storageID, oldSubLo, oldSubHi,
+		); err != nil {
+			return fmt.Errorf("failed to preserve subtree real_path: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE files SET
+		     path = ? || substr(CAST(path AS BLOB), ?),
+		     parent_dir = ? || substr(CAST(parent_dir AS BLOB), ?)
+		 WHERE storage_id = ? AND path >= ? AND path < ?;`,
+			newPath, start, newPath, start, storageID, oldSubLo, oldSubHi,
+		); err != nil {
+			return fmt.Errorf("failed to finalize subtree paths: %w", err)
+		}
 
-	// Phase 2: update real_path to match the new physical location.
+	}
+	// Physical paths may still refer to oldPath after further logical renames.
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE files SET real_path = ? || substr(real_path, ?)
+		`UPDATE files SET real_path = ? || substr(CAST(real_path AS BLOB), ?)
 		 WHERE storage_id = ?
-		   AND (real_path = ? OR real_path LIKE ? ESCAPE '\');`,
-		newPath, start, storageID, oldPath, escapeLIKE(oldPath)+"/%",
+		   AND (real_path = ? OR (real_path >= ? AND real_path < ?));`,
+		newPath, start, storageID, oldPath, oldSubLo, oldSubHi,
 	); err != nil {
 		return fmt.Errorf("failed to finalize rename: %w", err)
-	}
-
-	// Safety net: the root renamed entry should no longer be pending after prune.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE files SET real_path = path
-		 WHERE storage_id = ? AND path = ?;`,
-		storageID, newPath,
-	); err != nil {
-		return fmt.Errorf("failed to finalize rename root: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
